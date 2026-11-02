@@ -126,13 +126,13 @@ function Main() {
   const [settings, setSettingsState] = useState({ ...DEFAULT_OPTIONS, randomName: false, lang: 'auto' });
   const [items, setItems] = useState([]);
   const [inspections, setInspections] = useState([]);
-  const tabRef = useRef(tab);
-  tabRef.current = tab;
   const [linkIn, setLinkIn] = useState('');
   const [linkRes, setLinkRes] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
   const toastAnim = useRef(new Animated.Value(0)).current;
   const settingsRef = useRef(settings);
+  const loaded = useRef(null);
+  const ready = useRef(false);
   const queue = useRef(Promise.resolve());
   const lang = langOf(settings);
   const t = translator(lang);
@@ -147,18 +147,20 @@ function Main() {
   }, [toastAnim]);
 
   // Ayarları yükle / kaydet (yalnızca telefonda, uygulamanın kendi klasöründe)
-  useEffect(() => {
-    (async () => {
+  if (!loaded.current) {
+    loaded.current = (async () => {
       try {
         const f = settingsFile();
         if (f.exists) {
           const saved = { ...settingsRef.current, ...JSON.parse(await f.text()) };
           settingsRef.current = saved;
           setSettingsState(saved);
+          if (saved.lastTab === 'inspect') setTab('inspect');
         }
       } catch { /* ilk açılış */ }
+      ready.current = true;
     })();
-  }, []);
+  }
   const setSetting = (key, value) => {
     const next = { ...settingsRef.current, [key]: value };
     settingsRef.current = next;
@@ -169,6 +171,11 @@ function Main() {
       f.write(JSON.stringify(next));
     } catch { /* yoksay */ }
   };
+
+  // Paylaşılan dosyalar son açık olan Dosyalar/İncele sekmesine gider
+  useEffect(() => {
+    if (ready.current && (tab === 'files' || tab === 'inspect') && settingsRef.current.lastTab !== tab) setSetting('lastTab', tab);
+  }, [tab]);
 
   const updateItem = (id, patch) => setItems((list) => list.map((it) => (it.id === id ? { ...it, ...patch } : it)));
 
@@ -223,7 +230,8 @@ function Main() {
 
   // Paylaş menüsünden gelenler (Instagram/X/Galeri → Paylaş → İzsiz).
   // Ağ isteği yapan "çözümleme" kullanılmaz; yalnızca ham veri okunur.
-  const handleIncoming = useCallback(() => {
+  const handleIncoming = useCallback(async () => {
+    await loaded.current;
     let payloads = [];
     try { payloads = Sharing.getSharedPayloads?.() || []; } catch { return; }
     if (!payloads.length) return;
@@ -235,7 +243,8 @@ function Main() {
       runLinkClean(texts.join('\n'), { copy: true });
     }
     // İncele sekmesi açıkken paylaşılan dosyalar temizlenmez, yalnızca incelenir
-    const send = tabRef.current === 'inspect' ? inspectAssets : addAssets;
+    // Uygulama paylaşımla yeniden açılınca sekme sıfırlanabilir; son kullanılan sekmeye bakılır
+    const send = settingsRef.current.lastTab === 'inspect' ? inspectAssets : addAssets;
     if (files.length) send(files.map((p) => ({ uri: p.value, name: nameFromUri(p.value), size: null })));
   }, [addAssets, inspectAssets, runLinkClean]);
 
@@ -329,7 +338,7 @@ function Main() {
                 <Pressable onPress={clearList}><Text style={s.link}>{t('clearList')}</Text></Pressable>
               </View>
             )}
-            {items.map((it) => <FileItem key={it.id} it={it} s={s} c={c} t={t} onShare={shareItem} onGallery={saveToGallery} />)}
+            {items.map((it) => <FileItem key={it.id} it={it} s={s} c={c} t={t} onShare={shareItem} onGallery={saveToGallery} onInspect={() => inspectAssets([it.asset])} />)}
           </>
         )}
 
@@ -462,7 +471,7 @@ function Opt({ s, c, title, desc, value, onChange, last }) {
   );
 }
 
-function FileItem({ it, s, c, t, onShare, onGallery }) {
+function FileItem({ it, s, c, t, onShare, onGallery, onInspect }) {
   const [open, setOpen] = useState(false);
   const found = it.found || [];
   const isMedia = ['jpeg', 'png', 'webp', 'gif', 'heif', 'mp4'].includes(it.type);
@@ -504,6 +513,7 @@ function FileItem({ it, s, c, t, onShare, onGallery }) {
             <Btn s={s} small primary label={t('shareSave')} onPress={() => onShare(it)} />
             {isMedia && <Btn s={s} small label={t('saveGallery')} onPress={() => onGallery(it)} />}
             <Btn s={s} small label={open ? t('hide') : t('details')} onPress={() => setOpen(!open)} />
+            <Btn s={s} small label={t('inspectOriginal')} onPress={onInspect} />
           </View>
         </View>
       )}
