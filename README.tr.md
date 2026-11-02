@@ -56,6 +56,12 @@ Paketler ücretli sertifikayla imzalı olmadığı için ilk açılışta bir ad
 
 ## Özellikler
 
+**Silmeden incele**
+
+İki uygulamada da bir İncele sekmesi var. Dosyayı yalnızca okur ve içinde ne olduğunu ele verdiği şeye göre gruplayıp gösterir: konum (haritada açma bağlantısıyla), kim olduğun (yazar, sahip, iletişim bilgileri), hangi cihazla çekildiği (marka, model, seri numaraları, bilgisayar adı), ne zaman ve hangi yazılımla oluşturulduğu. Her alanın yanında neden önemli olduğuna dair kısa bir not var. Dosyaya hiçbir şey yazılmaz, hiçbir şey silinmez. İstersen oradan Temizle'ye basarsın.
+
+Android'de uygulama içinden seçilen fotoğrafların konumu sistem tarafından zaten gizlenir. Gerçek konumu görmek için İncele sekmesini açıp fotoğrafı galeriden İzsiz'e paylaş.
+
 **Masaüstü**
 - Dosya veya klasörleri sürükleyip bırak.
 - **Pano izleme:** Kopyaladığın her link anında temizlenir. Pencereyi kapatsan da tepside çalışmaya devam eder. macOS ilk seferde diğer uygulamalardan yapıştırma izni sorar.

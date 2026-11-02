@@ -17,6 +17,7 @@
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="files" aria-selected="true" data-i18n="tabFiles"></button>
+      <button role="tab" data-tab="inspect" aria-selected="false" data-i18n="tabInspect"></button>
       <button role="tab" data-tab="links" aria-selected="false" data-i18n="tabLinks"></button>
       <button role="tab" data-tab="settings" aria-selected="false" data-i18n="tabSettings"></button>
     </nav>
@@ -53,6 +54,27 @@
           <button id="clear-list" class="btn small ghost" data-i18n="clearList"></button>
         </div>
         <ul id="list" class="list"></ul>
+      </div>
+    </section>
+
+    <!-- İncele -->
+    <section id="tab-inspect" class="panel" hidden>
+      <div id="idrop" class="drop">
+        <div class="drop-inner">
+          <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <strong data-i18n="inspectDrop"></strong>
+          <span class="muted" data-i18n="inspectHint"></span>
+          <div class="row">
+            <button id="inspect-pick" class="btn primary" data-i18n="pickFiles"></button>
+          </div>
+        </div>
+      </div>
+      <div id="inspect-wrap" hidden>
+        <div class="list-head">
+          <span id="inspect-summary"></span>
+          <button id="inspect-clear" class="btn small ghost" data-i18n="clearList"></button>
+        </div>
+        <div id="inspect-list" class="ilist"></div>
       </div>
     </section>
 

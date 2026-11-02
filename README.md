@@ -58,6 +58,12 @@ The builds aren't signed with a paid certificate, so the first launch needs one 
 
 ## Features
 
+**Inspect without cleaning**
+
+Both apps have an Inspect tab that only reads a file and shows what it carries, grouped by what it gives away: location (with a map link), who you are (author, owner, contact details), which device made it (make, model, serial numbers, computer name), when, and with which software. Each field has a short note on why it matters. Nothing is written or removed. If you like what you see, hit Clean.
+
+On Android, photos picked inside an app come through with the location already stripped by the system. To see the real location, open the Inspect tab and share the photo from your gallery to Izsiz.
+
 **Desktop (Electron)**
 - Drag and drop files or whole folders.
 - **Clipboard watching:** every link you copy is cleaned on the spot. It keeps running from the tray after you close the window. On macOS you'll be asked once to allow pasting from other apps.

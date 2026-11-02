@@ -1,6 +1,7 @@
 import { unzlibSync, strFromU8 } from 'fflate';
 import { be32, le32, ascii, startsWith, concat, writeLe32 } from './util.js';
 import { readExif, addExifToReport } from './exif.js';
+import { addXmpToReport, xmpFromBytes } from './xmp.js';
 
 // ---------------------------------------------------------------- PNG
 
@@ -21,6 +22,7 @@ export function cleanPng(b, opts, report) {
     const chunk = b.subarray(pos, end);
     pos = end;
 
+    if (type === 'IHDR' && len >= 8) report.addInfo('Boyut', `${be32(data, 0)} × ${be32(data, 4)}`);
     if (PNG_KEEP.has(type)) {
       out.push(chunk);
       if (type === 'IEND') break;
@@ -32,7 +34,6 @@ export function cleanPng(b, opts, report) {
       case 'tEXt': case 'zTXt': case 'iTXt': {
         const z = data.indexOf(0);
         const key = ascii(data, 0, z);
-        if (key === 'XML:com.adobe.xmp') { report.addRemoved('XMP meta verisi'); break; }
         let value = '';
         try {
           if (type === 'tEXt') value = ascii(data, z + 1, data.length);
@@ -44,6 +45,11 @@ export function cleanPng(b, opts, report) {
             value = data[z + 1] ? strFromU8(unzlibSync(data.subarray(p))) : strFromU8(data.subarray(p));
           }
         } catch { /* yalnızca rapor için */ }
+        if (key === 'XML:com.adobe.xmp') {
+          addXmpToReport(report, value);
+          report.addRemoved('XMP meta verisi');
+          break;
+        }
         report.addFound(key || 'Metin', value);
         report.addRemoved('Metin bilgileri (yazar, açıklama, yazılım vb.)');
         break;
@@ -85,6 +91,7 @@ export function cleanWebp(b, opts, report) {
       addExifToReport(report, readExif(data, off));
       report.addRemoved('EXIF (kamera, tarih, GPS konumu)');
     } else if (type === 'XMP ') {
+      addXmpToReport(report, xmpFromBytes(chunk.subarray(8, 8 + len)));
       report.addRemoved('XMP meta verisi');
     } else if (type === 'ICCP' && !opts.keepColorProfile) {
       report.addRemoved('ICC renk profili');

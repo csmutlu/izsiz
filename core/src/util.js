@@ -68,8 +68,14 @@ export const clip = (s, n = 120) => {
 export class Report {
   constructor() {
     this.found = [];
+    this.info = []; // kişisel olmayan teknik ayrıntılar (yalnızca incelemede gösterilir)
     this.removed = [];
     this.warnings = [];
+  }
+  addInfo(label, value) {
+    if (value == null || value === '') return;
+    const v = clip(value);
+    if (!this.info.some((f) => f.label === label)) this.info.push({ label, value: v });
   }
   addFound(label, value) {
     if (value == null || value === '' || value === 'Author') return;
@@ -84,6 +90,7 @@ export class Report {
   }
   merge(other, prefix = '') {
     for (const f of other.found) this.addFound(prefix + f.label, f.value);
+    for (const f of other.info) this.addInfo(prefix + f.label, f.value);
     for (const r of other.removed) this.addRemoved(prefix + r);
     for (const w of other.warnings) this.warn(prefix + w);
   }

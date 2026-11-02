@@ -2,7 +2,9 @@ import {
   PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFStream, PDFRawStream, PDFNumber,
 } from 'pdf-lib';
 import { cleanJpeg } from './jpeg.js';
+import { unzlibSync } from 'fflate';
 import { Report, indexOf } from './util.js';
+import { addXmpToReport, xmpFromBytes } from './xmp.js';
 
 const N = (s) => PDFName.of(s);
 const DROP_EVERYWHERE = ['Metadata', 'PieceInfo', 'LastModified'];
@@ -24,11 +26,23 @@ export async function cleanPdf(b, opts, report) {
     throw new Error('PDF okunamadı: ' + (e && e.message));
   }
   const ctx = doc.context;
+  report.addInfo('Sayfa sayısı', String(doc.getPageCount()));
+
+  // Belge düzeyindeki XMP (yalnızca rapor için okunur; aşağıda silinir)
+  try {
+    const meta = ctx.lookup(doc.catalog.get(N('Metadata')));
+    if (meta instanceof PDFRawStream) {
+      const filter = meta.dict.get(N('Filter'));
+      const raw = meta.contents;
+      addXmpToReport(report, xmpFromBytes(filter && String(filter) === '/FlateDecode' ? unzlibSync(raw) : raw));
+    }
+  } catch { /* okunamazsa yine de silinir */ }
 
   // 1) Belge bilgileri (Info sözlüğü)
   const infoRef = ctx.trailerInfo.Info;
   if (infoRef) {
-    const fmt = (d) => (d ? d.toLocaleString('tr-TR') : '');
+    const p2 = (n) => String(n).padStart(2, '0');
+    const fmt = (d) => (d && !isNaN(d) ? `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}` : '');
     const safe = (fn) => { try { return fn(); } catch { return undefined; } };
     report.addFound('Başlık', safe(() => doc.getTitle()));
     report.addFound('Yazar', safe(() => doc.getAuthor()));

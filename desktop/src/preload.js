@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('izsiz', {
   clean: invoke('file:clean'),
   save: invoke('file:save'),
   show: invoke('file:show'),
+  inspect: invoke('file:inspect'),
+  openMap: invoke('map:open'),
   cleanText: invoke('text:clean'),
   readClipboard: invoke('clipboard:read'),
   writeClipboard: invoke('clipboard:write'),

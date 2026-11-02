@@ -6,7 +6,7 @@ import fss from 'node:fs';
 import path from 'node:path';
 import {
   cleanFile, cleanName, cleanText, SUPPORTED_EXTENSIONS, extOf,
-  pickLanguage, localizeResult, localizeTextResult, CLEAN_SUFFIX,
+  pickLanguage, localizeResult, localizeTextResult, CLEAN_SUFFIX, inspectFile,
 } from '../../core/src/index.js';
 import { contextMenuInstalled, installContextMenu, removeContextMenu } from './contextmenu.js';
 
@@ -265,7 +265,19 @@ ipcMain.handle('file:save', async (_e, srcPath, data) => {
   const r = await cleanFile(new Uint8Array(data), path.basename(srcPath), { ...settings, keepOrientation: false });
   return { outPath: await writeOutput(srcPath, r.ok ? r.data : new Uint8Array(data)) };
 });
+ipcMain.handle('file:inspect', async (_e, filePath) => {
+  const st = await fs.stat(filePath);
+  if (st.size > MAX_SIZE) return { ok: false, error: msg().tooBig };
+  const bytes = new Uint8Array(await fs.readFile(filePath));
+  return inspectFile(bytes, path.basename(filePath), { lang: lang() });
+});
 ipcMain.handle('file:show', (_e, p) => shell.showItemInFolder(p));
+// Uygulama içinden ağ kapalı; harita varsayılan tarayıcıda, yalnızca kullanıcı isterse açılır
+ipcMain.handle('map:open', (_e, lat, lon) => {
+  const la = Number(lat), lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return;
+  shell.openExternal(`https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`);
+});
 ipcMain.handle('text:clean', (_e, text) => localizeTextResult(cleanText(text, { strict: settings.strict }), lang()));
 ipcMain.handle('clipboard:read', () => clipboard.readText());
 ipcMain.handle('clipboard:write', (_e, text) => { clipboard.writeText(text); lastClip = text; return true; });

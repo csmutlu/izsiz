@@ -10,6 +10,7 @@ import { cleanInvisible, isUtf8 } from './text.js';
 export { cleanUrl, cleanText } from './url.js';
 export { cleanInvisible } from './text.js';
 export { readExif } from './exif.js';
+export { inspectFile, GROUP_ORDER } from './inspect.js';
 export { LANGUAGES, pickLanguage, localize, localizeResult, localizeTextResult, CLEAN_SUFFIX } from './i18n.js';
 
 export const DEFAULT_OPTIONS = {
@@ -128,7 +129,7 @@ export async function cleanFile(bytes, name, options = {}) {
       if (type === 'zip') report.warn('Arşiv içindeki PDF ve Office dosyaları ayrıca temizlenmez; onları ayrı ayrı temizleyin.');
     } else data = cleanSync(type, b, opts, report);
     report.addRemoved('Dosya sistemi bilgileri (oluşturma tarihi, indirme kaynağı, etiketler)');
-    return { ok: true, type, data, found: report.found, removed: report.removed, warnings: report.warnings };
+    return { ok: true, type, data, found: report.found, info: report.info, removed: report.removed, warnings: report.warnings };
   } catch (e) {
     return { ok: false, type, error: (e && e.message) || String(e), found: report.found, removed: [], warnings: report.warnings };
   }

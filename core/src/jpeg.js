@@ -1,5 +1,6 @@
-import { be16, startsWith, concat } from './util.js';
+import { be16, startsWith, concat, ascii, indexOf } from './util.js';
 import { readExif, addExifToReport, minimalExifPayload } from './exif.js';
+import { addXmpToReport, xmpFromBytes, readIptc } from './xmp.js';
 
 function segment(marker, payload) {
   const len = payload.length + 2;
@@ -56,7 +57,14 @@ export function cleanJpeg(b, opts, report) {
     pos = segEnd;
 
     if (marker === 0xda) { out.push(seg); inScan = true; continue; }
-    if (marker === 0xfe) { report.addRemoved('JPEG yorumu'); continue; }
+    if (marker === 0xfe) {
+      report.addFound('Yorum', ascii(payload, 0, payload.length).replace(/\0+$/, ''));
+      report.addRemoved('JPEG yorumu');
+      continue;
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc && payload.length >= 5) {
+      report.addInfo('Boyut', `${be16(payload, 3)} × ${be16(payload, 1)}`);
+    }
     if (marker < 0xe0 || marker > 0xef) { out.push(seg); continue; }
 
     // APPn segmentleri
@@ -77,6 +85,9 @@ export function cleanJpeg(b, opts, report) {
         addExifToReport(report, info);
         report.addRemoved('EXIF (kamera, tarih, GPS konumu, seri no, küçük resim)');
       } else if (startsWith(payload, 'http://ns.adobe.com/')) {
+        if (startsWith(payload, 'http://ns.adobe.com/xap/1.0/\0')) {
+          addXmpToReport(report, xmpFromBytes(payload.subarray(indexOf(payload, '\0') + 1)));
+        }
         report.addRemoved('XMP meta verisi');
       } else {
         report.addRemoved('APP1 meta verisi');
@@ -91,6 +102,7 @@ export function cleanJpeg(b, opts, report) {
         report.addRemoved('APP2 meta verisi');
       }
     } else if (marker === 0xed) {
+      for (const f of readIptc(payload)) report.addFound(f.label, f.value);
       report.addRemoved('IPTC / Photoshop bilgisi');
     } else if (marker === 0xee && startsWith(payload, 'Adobe')) {
       out.push(seg); // CMYK JPEG'lerin doğru renkte açılması için gerekli

@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, PDFName, PDFString, PDFHexString } from 'pdf-lib';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
-import { cleanFile, cleanText, cleanUrl, detectType, localize, localizeResult, localizeTextResult } from '../src/index.js';
+import { cleanFile, cleanText, cleanUrl, detectType, localize, localizeResult, localizeTextResult, inspectFile } from '../src/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'izsiz-'));
@@ -120,6 +120,16 @@ for (const [name, bytes, type] of cases) {
   console.log('   bulunan:', r.found.map((f) => `${f.label}=${f.value}`).join(' | '));
   const en = localizeResult(r, 'en');
   for (const s of [...en.found.map((f) => f.label), ...en.removed, ...en.warnings]) ok(!/[ğüşıöçİĞÜŞÖÇ]/.test(s), 'missing English text: ' + s);
+  for (const f of r.info) ok(!/[ğüşıöçİĞÜŞÖÇ]/.test(localize(f.label, 'en')), 'missing English text: ' + f.label);
+
+  // İnceleme: dosyaya dokunmamalı, bulunan her şeyi bir gruba koymalı
+  const before = latin1(bytes);
+  const ins = await inspectFile(bytes, name, { lang: 'en' });
+  ok(ins.ok, 'inspect failed: ' + ins.error);
+  ok(latin1(bytes) === before, 'inspect modified the input');
+  const shown = ins.groups.filter((g) => g.id !== 'tech').reduce((n, g) => n + g.items.length, 0);
+  ok(shown === r.found.length, `inspect shows ${shown} of ${r.found.length} items`);
+  ok(ins.headline && !/[ğüşıöçİĞÜŞÖÇ]/.test(ins.headline + JSON.stringify(ins.groups.map((g) => [g.title, g.hint]))), 'inspect English text');
   let haystack = latin1(r.data);
   if (type === 'ooxml') haystack = Object.values(unzipSync(r.data)).map(latin1).join('\n');
   if (type === 'text') haystack = strFromU8(r.data);
@@ -182,6 +192,19 @@ ok(t.invisibleRemoved === 1, 'invisible count');
 ok(localize('APP13 meta verisi', 'en') === 'APP13 metadata', 'localize pattern');
 ok(localize('GPS konumu', 'tr') === 'GPS konumu', 'localize tr passthrough');
 ok(/^TikTok short link:/.test(localizeTextResult(t, 'en').links[1].warnings[0]), 'localize short link warning');
+
+// İnceleme ayrıntıları: fotoğrafta konum en üstte ve haritaya açılabilir olmalı
+{
+  const ins = await inspectFile(read('photo.jpg'), 'photo.jpg', { lang: 'tr' });
+  console.log('• inceleme:', ins.headline);
+  ok(ins.groups[0].id === 'location' && ins.groups[0].risk === 'high', 'location group first');
+  ok(ins.groups[0].items[0].coords && Math.abs(ins.groups[0].items[0].coords.lat - 41.04167) < 1e-4, 'gps coords parsed');
+  ok(ins.groups.some((g) => g.id === 'device'), 'device group');
+  ok(ins.groups.some((g) => g.id === 'tech'), 'tech group');
+  ok(/nerede/.test(ins.headline), 'headline mentions location');
+  const bad = await inspectFile(new Uint8Array([1, 2, 3]), 'x.bin', { lang: 'en' });
+  ok(!bad.ok && bad.error === 'This file type is not supported.', 'inspect unsupported');
+}
 
 console.log(failed ? `\n${failed} HATA` : '\nTüm testler geçti ✓');
 process.exit(failed ? 1 : 0);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Animated, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
-  useColorScheme, View,
+  ActivityIndicator, Alert, Animated, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
+  TextInput, useColorScheme, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -13,7 +13,7 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { File, Directory, Paths } from 'expo-file-system';
 import {
-  cleanFile, cleanText, cleanName, DEFAULT_OPTIONS, localizeResult, localizeTextResult, CLEAN_SUFFIX,
+  cleanFile, cleanText, cleanName, inspectFile, DEFAULT_OPTIONS, localizeResult, localizeTextResult, CLEAN_SUFFIX,
 } from '../core/src/index.js';
 import { STRINGS, systemLanguage } from './strings.js';
 
@@ -89,6 +89,24 @@ async function processAsset(asset, settings) {
   return { ...r, data: undefined, removed, outUri: out.uri, outName: out.name };
 }
 
+// ------------------------------------------------------------ inceleme
+
+async function inspectAsset(asset, lang) {
+  const src = new File(asset.uri);
+  const size = asset.size ?? src.size ?? 0;
+  if (size > MAX_SIZE) return { ok: false, error: translator(lang)('tooBig') };
+  return inspectFile(await src.bytes(), baseName(asset.name), { lang });
+}
+
+const RISK_KEY = { high: 'riskHigh', medium: 'riskMedium', low: 'riskLow', none: 'riskNone' };
+
+function openMap({ lat, lon }) {
+  const url = Platform.OS === 'ios'
+    ? `https://maps.apple.com/?ll=${lat},${lon}&q=${lat},${lon}`
+    : `geo:${lat},${lon}?q=${lat},${lon}`;
+  Linking.openURL(url).catch(() => Linking.openURL(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`));
+}
+
 // ------------------------------------------------------------ uygulama
 
 export default function App() {
@@ -107,6 +125,9 @@ function Main() {
   const [tab, setTab] = useState('files');
   const [settings, setSettingsState] = useState({ ...DEFAULT_OPTIONS, randomName: false, lang: 'auto' });
   const [items, setItems] = useState([]);
+  const [inspections, setInspections] = useState([]);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const [linkIn, setLinkIn] = useState('');
   const [linkRes, setLinkRes] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
@@ -169,6 +190,24 @@ function Main() {
     }
   }, []);
 
+  const inspectAssets = useCallback((assets) => {
+    if (!assets.length) return;
+    setTab('inspect');
+    const fresh = assets.map((a, i) => ({ id: `${Date.now()}-${i}-${Math.random()}`, name: baseName(a.name), size: a.size, asset: a, result: null }));
+    setInspections((list) => [...fresh, ...list]);
+    for (const it of fresh) {
+      queue.current = queue.current.then(async () => {
+        let result;
+        try {
+          result = await inspectAsset(it.asset, langOf(settingsRef.current));
+        } catch (e) {
+          result = { ok: false, type: 'unknown', error: String((e && e.message) || e) };
+        }
+        setInspections((list) => list.map((x) => (x.id === it.id ? { ...x, result } : x)));
+      });
+    }
+  }, []);
+
   const runLinkClean = useCallback((text, { copy = false } = {}) => {
     setLinkIn(text);
     if (!text.trim()) { setLinkRes(null); return null; }
@@ -195,8 +234,10 @@ function Main() {
       setTab('links');
       runLinkClean(texts.join('\n'), { copy: true });
     }
-    if (files.length) addAssets(files.map((p) => ({ uri: p.value, name: nameFromUri(p.value), size: null })));
-  }, [addAssets, runLinkClean]);
+    // İncele sekmesi açıkken paylaşılan dosyalar temizlenmez, yalnızca incelenir
+    const send = tabRef.current === 'inspect' ? inspectAssets : addAssets;
+    if (files.length) send(files.map((p) => ({ uri: p.value, name: nameFromUri(p.value), size: null })));
+  }, [addAssets, inspectAssets, runLinkClean]);
 
   useEffect(() => {
     handleIncoming();
@@ -206,7 +247,7 @@ function Main() {
 
   // ---------------------------------------------------------- eylemler
 
-  const pickPhotos = async () => {
+  const pickPhotos = async (target = addAssets) => {
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
@@ -215,13 +256,13 @@ function Main() {
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     });
     if (r.canceled) return;
-    addAssets(r.assets.map((a) => ({ uri: a.uri, name: a.fileName || nameFromUri(a.uri), size: a.fileSize })));
+    target(r.assets.map((a) => ({ uri: a.uri, name: a.fileName || nameFromUri(a.uri), size: a.fileSize, picked: true })));
   };
 
-  const pickFiles = async () => {
+  const pickFiles = async (target = addAssets) => {
     const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true, type: '*/*' });
     if (r.canceled) return;
-    addAssets(r.assets.map((a) => ({ uri: a.uri, name: a.name, size: a.size })));
+    target(r.assets.map((a) => ({ uri: a.uri, name: a.name, size: a.size })));
   };
 
   const shareItem = async (it) => {
@@ -262,9 +303,9 @@ function Main() {
         <Text style={s.subtitle}>{t('tagline')}</Text>
       </View>
       <View style={s.tabs}>
-        {[['files', t('tabFiles')], ['links', t('tabLinks')], ['settings', t('tabSettings')]].map(([k, label]) => (
+        {[['files', t('tabFiles')], ['inspect', t('tabInspect')], ['links', t('tabLinks')], ['settings', t('tabSettings')]].map(([k, label]) => (
           <Pressable key={k} onPress={() => setTab(k)} style={[s.tab, tab === k && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
-            <Text style={[s.tabText, tab === k && s.tabTextOn]}>{label}</Text>
+            <Text style={[s.tabText, tab === k && s.tabTextOn]} numberOfLines={1}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -276,8 +317,8 @@ function Main() {
               <Text style={s.h}>{t('whatTitle')}</Text>
               <Text style={s.muted}>{t('whatDesc')}</Text>
               <View style={s.row}>
-                <Btn s={s} primary label={t('pickPhotos')} onPress={pickPhotos} />
-                <Btn s={s} label={t('pickFiles')} onPress={pickFiles} />
+                <Btn s={s} primary label={t('pickPhotos')} onPress={() => pickPhotos()} />
+                <Btn s={s} label={t('pickFiles')} onPress={() => pickFiles()} />
               </View>
               <Text style={s.hint}>{t('shareTip')}</Text>
             </View>
@@ -289,6 +330,35 @@ function Main() {
               </View>
             )}
             {items.map((it) => <FileItem key={it.id} it={it} s={s} c={c} t={t} onShare={shareItem} onGallery={saveToGallery} />)}
+          </>
+        )}
+
+        {tab === 'inspect' && (
+          <>
+            <View style={s.card}>
+              <Text style={s.h}>{t('inspectTitle')}</Text>
+              <Text style={s.muted}>{t('inspectDesc')}</Text>
+              <View style={s.row}>
+                <Btn s={s} primary label={t('pickPhotos')} onPress={() => pickPhotos(inspectAssets)} />
+                <Btn s={s} label={t('pickFiles')} onPress={() => pickFiles(inspectAssets)} />
+              </View>
+              {Platform.OS === 'android' && <Text style={s.hint}>{t('inspectAndroidNote')}</Text>}
+            </View>
+
+            {inspections.length > 0 && (
+              <View style={s.listHead}>
+                <Text style={s.muted}>{t('inspectCount', inspections.filter((x) => x.result).length)}</Text>
+                <Pressable onPress={() => setInspections([])}><Text style={s.link}>{t('clearList')}</Text></Pressable>
+              </View>
+            )}
+            {inspections.map((it) => (
+              <InspectCard
+                key={it.id} it={it} s={s} c={c} t={t}
+                onCopy={(v) => { Clipboard.setStringAsync(v); toast(t('copied')); }}
+                onClean={() => addAssets([it.asset])}
+                onRemove={() => setInspections((list) => list.filter((x) => x.id !== it.id))}
+              />
+            ))}
           </>
         )}
 
@@ -441,6 +511,89 @@ function FileItem({ it, s, c, t, onShare, onGallery }) {
   );
 }
 
+function InspectCard({ it, s, c, t, onCopy, onClean, onRemove }) {
+  const [showTech, setShowTech] = useState(false);
+  const r = it.result;
+  const riskColor = { high: c.err, medium: c.warn, low: c.accent, none: c.ok };
+  const riskSoft = { high: c.errSoft, medium: c.warnSoft, low: c.accentSoft, none: c.okSoft };
+  let pill = { text: t('inspecting'), style: s.pillWait };
+  if (r && !r.ok) pill = { text: r.type ? t('error') : t('unsupported'), style: r.type ? s.pillErr : s.pillSkip };
+  if (r && r.ok) pill = { text: t(RISK_KEY[r.risk]), style: { backgroundColor: riskSoft[r.risk], color: riskColor[r.risk] } };
+  const groups = r && r.ok ? r.groups.filter((g) => g.id !== 'tech') : [];
+  const tech = r && r.ok ? r.groups.find((g) => g.id === 'tech') : null;
+  const isImage = r && ['jpeg', 'png', 'webp', 'heif', 'mp4'].includes(r.type);
+  const maybeRedacted = Platform.OS === 'android' && it.asset.picked && isImage && !groups.some((g) => g.id === 'location');
+
+  const renderGroup = (g) => (
+    <View key={g.id} style={s.igroup}>
+      <View style={s.rowBetween}>
+        <Text style={s.igroupTitle}>{g.title}</Text>
+        {g.id !== 'tech' && <Text style={[s.dot, { color: riskColor[g.risk] }]}>● {t(RISK_KEY[g.risk])}</Text>}
+      </View>
+      <Text style={s.muted}>{g.hint}</Text>
+      {g.items.map((x, i) => (
+        <View key={i} style={[s.irow, g.id !== 'tech' && { borderLeftColor: riskColor[x.risk] || c.border }]}>
+          <Text style={s.ilabel}>
+            {x.label}
+            {x.source ? <Text style={s.isource}>  {t('from', x.source)}</Text> : null}
+          </Text>
+          <Text selectable style={s.ivalue}>{x.value}</Text>
+          {x.hint ? <Text style={s.ihint}>{x.hint}</Text> : null}
+          {x.coords && (
+            <View style={[s.row, { marginTop: 6 }]}>
+              <Btn s={s} small label={t('openMap')} onPress={() => openMap(x.coords)} />
+              <Btn s={s} small label={t('copyValue')} onPress={() => onCopy(x.value)} />
+            </View>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+
+  return (
+    <View style={s.item}>
+      <View style={s.itemHead}>
+        <Text style={s.badge}>{BADGE[r && r.type] || (it.name.split('.').pop() || '?').toUpperCase().slice(0, 5)}</Text>
+        <Text style={[s.name, { flex: 1 }]} numberOfLines={1}>{it.name}</Text>
+        {!r ? <ActivityIndicator color={c.accent} /> : <Text style={[s.pill, pill.style]}>{pill.text}</Text>}
+      </View>
+      {r && (
+        <View style={s.itemBody}>
+          {!r.ok && <Text style={s.muted}>{r.error || ''}</Text>}
+          {r.ok && (
+            <>
+              <Text style={[s.headline, { backgroundColor: riskSoft[r.risk], color: riskColor[r.risk] }]}>{r.headline}</Text>
+              {maybeRedacted && <Text style={s.warn}>{t('pickerNoLocation')}</Text>}
+              {groups.map(renderGroup)}
+              {tech && (
+                <>
+                  <Pressable onPress={() => setShowTech(!showTech)} style={{ paddingVertical: 6 }}>
+                    <Text style={s.link}>{showTech ? t('hideTech') : t('showTech', tech.items.length)}</Text>
+                  </Pressable>
+                  {showTech && renderGroup(tech)}
+                </>
+              )}
+              {r.sections.length > 0 && (
+                <>
+                  <Text style={s.sectionLabel}>{t('sectionsTitle')}</Text>
+                  <View style={s.tags}>
+                    {r.sections.map((x) => <Text key={x} style={[s.tag, s.tagSite]}>{x}</Text>)}
+                  </View>
+                </>
+              )}
+              {r.warnings.length > 0 && <Text style={[s.warn, { marginTop: 6 }]}>{r.warnings.join(' ')}</Text>}
+            </>
+          )}
+          <View style={[s.row, { marginTop: 8 }]}>
+            {r.ok && <Btn s={s} small primary label={t('cleanThis')} onPress={onClean} />}
+            <Btn s={s} small label={t('remove')} onPress={onRemove} />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
 // ------------------------------------------------------------ tema
 
 const LIGHT = {
@@ -502,6 +655,15 @@ const makeStyles = (c) => StyleSheet.create({
   tagSite: { backgroundColor: c.surface2, color: c.muted, textDecorationLine: 'none', fontWeight: '700' },
   opt: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.border },
   optTitle: { color: c.text, fontWeight: '700', marginBottom: 2 },
+  headline: { padding: 10, borderRadius: 10, fontSize: 14, fontWeight: '700', lineHeight: 20, overflow: 'hidden' },
+  igroup: { marginTop: 10, gap: 6 },
+  igroupTitle: { color: c.text, fontSize: 15, fontWeight: '800' },
+  dot: { fontSize: 12, fontWeight: '700' },
+  irow: { backgroundColor: c.surface2, borderRadius: 10, padding: 10, borderLeftWidth: 4, borderLeftColor: c.border },
+  ilabel: { color: c.muted, fontSize: 12, fontWeight: '700' },
+  isource: { color: c.muted, fontSize: 11, fontWeight: '400', fontStyle: 'italic' },
+  ivalue: { color: c.text, fontSize: 14, fontWeight: '600', marginTop: 2 },
+  ihint: { color: c.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   toast: { position: 'absolute', bottom: 40, alignSelf: 'center', backgroundColor: c.text, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 },
   toastText: { color: c.bg, fontWeight: '700' },
 });

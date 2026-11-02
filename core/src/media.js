@@ -3,6 +3,7 @@
 // içi sıfırlanır; böylece video verisinin konumları (stco ofsetleri) bozulmaz.
 import { be16, be32, beN, ascii, startsWith, fromAscii, indexOf } from './util.js';
 import { readExif, addExifToReport } from './exif.js';
+import { addXmpToReport, xmpFromBytes } from './xmp.js';
 
 function boxes(b, start, end) {
   const list = [];
@@ -25,9 +26,17 @@ function toFree(b, box) {
   b.fill(0, box.start + box.hdr, box.end);
 }
 
-function zeroTimes(b, box) {
+function zeroTimes(b, box, report) {
   const p = box.start + box.hdr;
   const v1 = b[p] === 1;
+  if (box.type === 'mvhd') {
+    const scale = be32(b, p + (v1 ? 20 : 12));
+    const dur = v1 ? beN(b, p + 24, 8) : be32(b, p + 16);
+    if (scale && dur) {
+      const s = Math.round(dur / scale);
+      report.addInfo('Süre', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+    }
+  }
   b.fill(0, p + 4, p + 4 + (v1 ? 16 : 8));
 }
 
@@ -36,7 +45,11 @@ const ISO6709 = /[+-]\d{1,2}(?:\.\d+)?[+-]\d{1,3}(?:\.\d+)?/;
 function describeMeta(b, box, report) {
   const text = ascii(b, box.start, Math.min(box.end - box.start, 200000));
   const loc = ISO6709.exec(text);
-  if (loc && (text.includes('©xyz') || text.includes('location'))) report.addFound('GPS konumu', loc[0]);
+  if (loc && (text.includes('©xyz') || text.includes('location'))) {
+    // ISO 6709 ("+41.0083+028.9784") → "41.00830, 28.97840"
+    const [, lat, lon] = /([+-][\d.]+)([+-][\d.]+)/.exec(loc[0]);
+    report.addFound('GPS konumu', `${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}`);
+  }
   for (const [key, label] of [['quicktime.make', 'Cihaz markası'], ['quicktime.model', 'Cihaz modeli'], ['quicktime.software', 'Yazılım']]) {
     if (text.includes(key)) report.addFound(label, 'var');
   }
@@ -53,14 +66,19 @@ export function cleanMp4(input, opts, report) {
     for (const box of boxes(b, start, end)) {
       if (box.type === 'udta' || box.type === 'meta' || box.type === 'XMP_') {
         describeMeta(b, box, report);
+        if (box.type === 'XMP_') addXmpToReport(report, xmpFromBytes(b.subarray(box.start + box.hdr, box.end)));
         toFree(b, box);
         report.addRemoved('Video meta verisi (GPS konumu, cihaz, yazılım, tarih)');
       } else if (box.type === 'uuid' && top) {
         let id = '';
         for (let i = 0; i < 16; i++) id += b[box.start + 8 + i].toString(16).padStart(2, '0');
-        if (id === XMP_UUID) { toFree(b, box); report.addRemoved('XMP meta verisi'); }
+        if (id === XMP_UUID) {
+          addXmpToReport(report, xmpFromBytes(b.subarray(box.start + 24, box.end)));
+          toFree(b, box);
+          report.addRemoved('XMP meta verisi');
+        }
       } else if (box.type === 'mvhd' || box.type === 'tkhd' || box.type === 'mdhd') {
-        zeroTimes(b, box);
+        zeroTimes(b, box, report);
         report.addRemoved('Oluşturma / değiştirme tarihleri');
       } else if (CONTAINERS.has(box.type)) {
         walk(box.start + box.hdr, box.end, false);
@@ -141,6 +159,7 @@ export function cleanHeif(input, opts, report) {
         }
         report.addRemoved('EXIF (kamera, tarih, GPS konumu, seri no)');
       } else {
+        addXmpToReport(report, xmpFromBytes(b.subarray(startAbs, endAbs)));
         b.fill(0x20, startAbs, endAbs);
         report.addRemoved('XMP meta verisi');
       }

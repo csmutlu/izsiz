@@ -27,6 +27,7 @@ function applyLanguage() {
   $('#cm-hint').textContent = t(settings.platform === 'darwin' ? 'contextHintMac' : 'contextHintWin');
   items.forEach(updateItem);
   updateSummary();
+  updateInspectSummary();
 }
 
 const BADGE = { jpeg: 'JPG', png: 'PNG', webp: 'WEBP', gif: 'GIF', svg: 'SVG', heif: 'HEIC', pdf: 'PDF', ooxml: 'OFFICE', odf: 'ODF', zip: 'ZIP', mp4: 'VIDEO', mp3: 'MP3', text: 'TXT' };
@@ -45,7 +46,9 @@ const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixe
 // ---------------------------------------------------------------- sekmeler
 
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
+let currentTab = 'files';
 function selectTab(name) {
+  currentTab = name;
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
 }
@@ -102,7 +105,9 @@ document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => {
   e.preventDefault();
   const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean);
-  if (paths.length) { selectTab('files'); addPaths(paths); }
+  if (!paths.length) return;
+  if (currentTab === 'inspect') inspectPaths(paths);
+  else { selectTab('files'); addPaths(paths); }
 });
 $('#pick-files').addEventListener('click', async () => addPaths(await api.pickFiles()));
 $('#pick-folder').addEventListener('click', async () => addPaths(await api.pickFolder()));
@@ -230,6 +235,138 @@ function updateSummary() {
   if (err) parts.push(t('sumErrors', err));
   if (skip) parts.push(t('sumSkipped', skip));
   $('#summary').textContent = parts.join(' · ');
+}
+
+// ---------------------------------------------------------------- incele
+
+const inspected = [];
+const idrop = $('#idrop');
+['dragenter', 'dragover'].forEach((ev) => idrop.addEventListener(ev, (e) => { e.preventDefault(); idrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => idrop.addEventListener(ev, () => idrop.classList.remove('over')));
+$('#inspect-pick').addEventListener('click', async () => inspectPaths(await api.pickFiles()));
+$('#inspect-clear').addEventListener('click', () => {
+  inspected.length = 0;
+  $('#inspect-list').replaceChildren();
+  updateInspectSummary();
+});
+
+const RISK_KEY = { high: 'riskHigh', medium: 'riskMedium', low: 'riskLow', none: 'riskNone' };
+
+async function inspectPaths(paths) {
+  if (!paths || !paths.length) return;
+  const files = await api.expand(paths);
+  if (!files.length) { toast(t('noSupported')); return; }
+  for (const f of files) {
+    const card = el('article', 'icard');
+    const entry = { ...f, card };
+    inspected.unshift(entry);
+    $('#inspect-list').prepend(card);
+    renderInspectHead(entry, null);
+    updateInspectSummary();
+    try {
+      entry.result = await api.inspect(f.path);
+    } catch (e) {
+      entry.result = { ok: false, error: String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') };
+    }
+    renderInspect(entry);
+  }
+}
+
+function updateInspectSummary() {
+  $('#inspect-wrap').hidden = inspected.length === 0;
+  idrop.classList.toggle('compact', inspected.length > 0);
+  $('#inspect-summary').textContent = t('inspectCount', inspected.length);
+}
+
+function renderInspectHead(entry, r) {
+  const head = el('header', 'icard-head');
+  const meta = el('div', 'meta');
+  meta.append(el('div', 'name', entry.name), el('div', 'sub', fmtSize(entry.size)));
+  const badge = el('span', 'badge', BADGE[r && r.type] || entry.name.split('.').pop().toUpperCase().slice(0, 5));
+  let pill;
+  if (!r) pill = el('span', 'pill wait', t('inspecting'));
+  else if (!r.ok) pill = el('span', 'pill err', r.type ? t('error') : t('unsupported'));
+  else pill = el('span', `pill risk-${r.risk}`, t(RISK_KEY[r.risk]));
+  head.append(badge, meta, pill);
+  entry.card.replaceChildren(head);
+}
+
+function renderInspect(entry) {
+  const r = entry.result;
+  renderInspectHead(entry, r);
+  const card = entry.card;
+  if (!r.ok) {
+    card.append(el('p', 'ierror', r.error || ''));
+    return;
+  }
+  card.append(el('p', `headline risk-${r.risk}`, r.headline));
+
+  const tech = r.groups.find((g) => g.id === 'tech');
+  for (const g of r.groups) {
+    if (g.id === 'tech') continue;
+    card.append(renderGroup(g));
+  }
+  if (tech) {
+    const box = renderGroup(tech);
+    box.hidden = true;
+    const toggle = el('button', 'btn small ghost tech-toggle', t('showTech', tech.items.length));
+    toggle.addEventListener('click', () => {
+      box.hidden = !box.hidden;
+      toggle.textContent = box.hidden ? t('showTech', tech.items.length) : t('hideTech');
+    });
+    card.append(toggle, box);
+  }
+  if (r.sections.length) {
+    const sec = el('div', 'isections');
+    sec.append(el('h4', null, t('sectionsTitle')));
+    const chips = el('div', 'chips left');
+    r.sections.forEach((x) => chips.append(el('span', null, x)));
+    sec.append(chips);
+    card.append(sec);
+  }
+  if (r.warnings.length) card.append(el('div', 'warns', r.warnings.join(' ')));
+
+  const actions = el('div', 'actions');
+  const clean = el('button', 'btn small primary', t('cleanThis'));
+  clean.addEventListener('click', () => { selectTab('files'); addPaths([entry.path]); });
+  const remove = el('button', 'btn small ghost', t('remove'));
+  remove.addEventListener('click', () => {
+    inspected.splice(inspected.indexOf(entry), 1);
+    card.remove();
+    updateInspectSummary();
+  });
+  actions.append(clean, remove);
+  card.append(actions);
+}
+
+function renderGroup(g) {
+  const box = el('section', `igroup g-${g.id}`);
+  const head = el('div', 'igroup-head');
+  head.append(el('h3', null, g.title));
+  if (g.id !== 'tech') head.append(el('span', `dot risk-${g.risk}`, t(RISK_KEY[g.risk])));
+  box.append(head, el('p', 'ghint', g.hint));
+  const list = el('ul', g.id === 'tech' ? 'irows tech' : 'irows');
+  for (const it of g.items) {
+    const li = el('li', `irow risk-${it.risk}`);
+    const label = el('div', 'ilabel', it.label);
+    if (it.source) label.append(el('span', 'isource', t('from', it.source)));
+    const value = el('div', 'ivalue', it.value);
+    li.append(label, value);
+    if (it.hint) li.append(el('div', 'ihint', it.hint));
+    if (it.coords) {
+      const row = el('div', 'iactions');
+      const map = el('button', 'btn small', t('openMap'));
+      map.title = t('openMapHint');
+      map.addEventListener('click', () => api.openMap(it.coords.lat, it.coords.lon));
+      const copy = el('button', 'btn small ghost', t('copyValue'));
+      copy.addEventListener('click', async () => { await api.writeClipboard(it.value); toast(t('copiedValue')); });
+      row.append(map, copy);
+      li.append(row);
+    }
+    list.append(li);
+  }
+  box.append(list);
+  return box;
 }
 
 // ---------------------------------------------------------------- linkler
