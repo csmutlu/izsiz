@@ -47,7 +47,7 @@ Short links (`vm.tiktok.com`, `t.co`, ...) can't be expanded without going onlin
 Grab the latest build from [Releases](https://github.com/csmutlu/izsiz/releases):
 
 - **macOS (Apple Silicon):** `Izsiz-<version>-mac-arm64.dmg`
-- **Windows 10/11 (x64):** `Izsiz-Setup-<version>.exe`, or `Izsiz-Portable-<version>.exe` if you'd rather not install anything
+- **Windows 10/11 (x64):** `Izsiz-<version>-windows-x64.exe`. It's a single file, nothing to install. Windows 10 needs the WebView2 runtime, which most machines already have.
 - **Android:** `Izsiz-<version>-android.apk`
 
 The builds aren't signed with a paid certificate, so the first launch needs one extra step:
@@ -64,11 +64,12 @@ Both apps have an Inspect tab that only reads a file and shows what it carries, 
 
 On Android, photos picked inside an app come through with the location already stripped by the system. To see the real location, open the Inspect tab and share the photo from your gallery to Izsiz.
 
-**Desktop (Electron)**
+**Desktop (Tauri)**
+- Small and quick: about 4 MB, opens instantly. It uses the system's own web view instead of bundling a browser.
 - Drag and drop files or whole folders.
 - **Paste and copy images:** press ⌘V / Ctrl+V (or Paste) to clean a copied image or file. The clean image goes right back to your clipboard, ready to paste into a chat. Cleaned images also have a Copy image button.
 - **Clipboard watching:** every link you copy is cleaned on the spot. It keeps running from the tray after you close the window. On macOS you'll be asked once to allow pasting from other apps.
-- **Right-click menu:** "Clean with Izsiz" shows up in Finder (Quick Actions) and in Windows Explorer ("Show more options").
+- **Right-click menu:** turn it on in Settings and "Clean with Izsiz" shows up in Finder (Quick Actions) and in Windows Explorer ("Show more options").
 - **Strict mode:** redraws JPG/PNG/WebP images from raw pixels, so anything hidden in the encoding is gone too.
 
 **Mobile (Expo / React Native)**
@@ -82,7 +83,7 @@ Both apps are available in English and Turkish, following the system language. Y
 
 ```
 core/     cleaning engine, plain JavaScript with no Node or browser APIs; shared by both apps
-desktop/  Electron app for macOS and Windows
+desktop/  Tauri app (Rust + the system web view) for macOS and Windows
 mobile/   Expo app for Android and iOS
 ```
 
@@ -100,13 +101,16 @@ The tests generate sample files stuffed with GPS coordinates, author names and c
 
 **Desktop**
 
+Needs Rust (via [rustup](https://rustup.rs)) on top of Node.
+
 ```bash
 cd desktop
 npm install
-npm start            # run in dev
-npm run dist:mac     # .dmg
-npm run dist:win     # .exe installer + portable (works from a Mac too)
+npm run dev          # run in dev
+npm run dist:mac     # .app and .dmg
 ```
+
+The Windows build can be made on Windows with `npx tauri build`, or from a Mac with [cargo-xwin](https://github.com/rust-cross/cargo-xwin) and `lld` (`npm run dist:win`). The engine runs inside the window, so the Rust side only handles files, the clipboard, the tray and the right-click menu.
 
 **Mobile**
 

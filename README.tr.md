@@ -45,7 +45,7 @@ https://www.instagram.com/reel/C8xyz/?igsh=MWQ1ZGUx      ->  https://www.instagr
 Son sürüm [Releases](https://github.com/csmutlu/izsiz/releases) sayfasında:
 
 - **macOS (Apple Silicon):** `Izsiz-<sürüm>-mac-arm64.dmg`
-- **Windows 10/11 (x64):** `Izsiz-Setup-<sürüm>.exe`. Kurulum istemiyorsan `Izsiz-Portable-<sürüm>.exe`.
+- **Windows 10/11 (x64):** `Izsiz-<sürüm>-windows-x64.exe`. Tek dosya, kurulum yok. Windows 10'da WebView2 gerekir, çoğu bilgisayarda zaten var.
 - **Android:** `Izsiz-<sürüm>-android.apk`
 
 Paketler ücretli sertifikayla imzalı olmadığı için ilk açılışta bir adım daha gerekiyor:
@@ -62,11 +62,12 @@ Paketler ücretli sertifikayla imzalı olmadığı için ilk açılışta bir ad
 
 Android'de uygulama içinden seçilen fotoğrafların konumu sistem tarafından zaten gizlenir. Gerçek konumu görmek için İncele sekmesini açıp fotoğrafı galeriden İzsiz'e paylaş.
 
-**Masaüstü**
+**Masaüstü (Tauri)**
+- Küçük ve hızlı: yaklaşık 4 MB, anında açılır. İçine tarayıcı gömmek yerine sistemin kendi web görünümünü kullanır.
 - Dosya veya klasörleri sürükleyip bırak.
 - **Görsel yapıştırma ve kopyalama:** Kopyaladığın bir görseli veya dosyayı ⌘V / Ctrl+V (ya da Panodan yapıştır) ile temizle. Temiz görsel doğrudan panoya geri konur, sohbete yapıştırman yeterli. Temizlenen görsellerde ayrıca "Görseli kopyala" düğmesi var.
 - **Pano izleme:** Kopyaladığın her link anında temizlenir. Pencereyi kapatsan da tepside çalışmaya devam eder. macOS ilk seferde diğer uygulamalardan yapıştırma izni sorar.
-- **Sağ tık menüsü:** Finder'da (Hızlı Eylemler) ve Windows Gezgini'nde ("Diğer seçenekleri göster") "İzsiz ile temizle".
+- **Sağ tık menüsü:** Ayarlar'dan açınca Finder'da (Hızlı Eylemler) ve Windows Gezgini'nde ("Diğer seçenekleri göster") "İzsiz ile temizle" çıkar.
 - **Sıkı mod:** JPG/PNG/WebP görüntüler ham piksellerden yeniden çizilir. Böylece kodlamaya gizlenmiş izler de gider.
 
 **Telefon**
@@ -80,7 +81,7 @@ Android'de uygulama içinden seçilen fotoğrafların konumu sistem tarafından 
 
 ```
 core/     temizleme motoru; saf JavaScript, iki uygulama da bunu kullanır
-desktop/  Electron, macOS ve Windows
+desktop/  Tauri (Rust + sistemin web görünümü), macOS ve Windows
 mobile/   Expo, Android ve iOS
 ```
 
@@ -92,11 +93,14 @@ Node 20 veya üstü gerekli. Testler örnek görüntüleri üretip kontrol etmek
 cd core && npm install && npm test
 ```
 
+Node'un yanında Rust da gerekir ([rustup](https://rustup.rs)).
+
 ```bash
-cd desktop && npm install && npm start
+cd desktop && npm install && npm run dev
 npm run dist:mac
-npm run dist:win
 ```
+
+Windows sürümü Windows'ta `npx tauri build` ile, Mac'ten ise [cargo-xwin](https://github.com/rust-cross/cargo-xwin) ve `lld` ile (`npm run dist:win`) derlenir. Temizleme motoru pencerenin içinde çalışır; Rust tarafı yalnızca dosya, pano, tepsi ve sağ tık menüsü işlerini yapar.
 
 ```bash
 cd mobile && npm install

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Izsiz",
+  "version": "1.1.0",
+  "identifier": "app.izsiz.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "node build.mjs",
+    "beforeDevCommand": "node build.mjs"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "dmg",
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Utility",
+    "copyright": "Copyright © 2026 csmutlu",
+    "publisher": "csmutlu",
+    "shortDescription": "Removes metadata and personal data from files, offline.",
+    "longDescription": "Removes metadata and personal data from files and tracking codes from links, offline.",
+    "homepage": "https://github.com/csmutlu/izsiz",
+    "fileAssociations": [
+      {
+        "ext": [
+          "jpg",
+          "jpeg",
+          "png",
+          "heic",
+          "webp",
+          "gif",
+          "pdf",
+          "docx",
+          "xlsx",
+          "pptx",
+          "mp4",
+          "mov",
+          "mp3",
+          "zip"
+        ],
+        "name": "File",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
+        "languages": [
+          "English",
+          "Turkish"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

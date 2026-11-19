@@ -3,7 +3,8 @@ node_modules/
 
 # build output
 desktop/dist/
-desktop/release/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
 *.apk
 *.aab
 

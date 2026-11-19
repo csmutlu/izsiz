@@ -99,15 +99,13 @@ async function initContextMenu() {
 // ---------------------------------------------------------------- dosyalar
 
 const drop = $('#drop');
-['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
-document.addEventListener('dragover', (e) => e.preventDefault());
-document.addEventListener('drop', (e) => {
-  e.preventDefault();
-  const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean);
-  if (!paths.length) return;
-  if (currentTab === 'inspect') inspectPaths(paths);
-  else { selectTab('files'); addPaths(paths); }
+// Sürükle-bırak: dosya yollarını pencere verir
+api.onDrop((e) => {
+  const zone = currentTab === 'inspect' ? $('#idrop') : drop;
+  zone.classList.toggle('over', e.type === 'enter' || e.type === 'over');
+  if (e.type !== 'drop' || !e.paths.length) return;
+  if (currentTab === 'inspect') inspectPaths(e.paths);
+  else { selectTab('files'); addPaths(e.paths); }
 });
 $('#pick-files').addEventListener('click', async () => addPaths(await api.pickFiles()));
 $('#pick-folder').addEventListener('click', async () => addPaths(await api.pickFolder()));
@@ -271,8 +269,6 @@ function updateSummary() {
 
 const inspected = [];
 const idrop = $('#idrop');
-['dragenter', 'dragover'].forEach((ev) => idrop.addEventListener(ev, (e) => { e.preventDefault(); idrop.classList.add('over'); }));
-['dragleave', 'drop'].forEach((ev) => idrop.addEventListener(ev, () => idrop.classList.remove('over')));
 $('#inspect-pick').addEventListener('click', async () => inspectPaths(await api.pickFiles()));
 $('#inspect-clear').addEventListener('click', () => {
   inspected.length = 0;
