@@ -66,12 +66,13 @@ On Android, photos picked inside an app come through with the location already s
 
 **Desktop (Electron)**
 - Drag and drop files or whole folders.
+- **Paste and copy images:** press ⌘V / Ctrl+V (or Paste) to clean a copied image or file. The clean image goes right back to your clipboard, ready to paste into a chat. Cleaned images also have a Copy image button.
 - **Clipboard watching:** every link you copy is cleaned on the spot. It keeps running from the tray after you close the window. On macOS you'll be asked once to allow pasting from other apps.
 - **Right-click menu:** "Clean with Izsiz" shows up in Finder (Quick Actions) and in Windows Explorer ("Show more options").
 - **Strict mode:** redraws JPG/PNG/WebP images from raw pixels, so anything hidden in the encoding is gone too.
 
 **Mobile (Expo / React Native)**
-- Pick photos, videos or files.
+- Pick photos, videos or files, or paste an image from the clipboard. Cleaned images can be copied back to the clipboard.
 - **Share menu:** share a post from Instagram/X/TikTok to Izsiz, and the clean link lands in your clipboard. Share a photo from the gallery to get a clean copy.
 - Save back to the gallery or share the cleaned file.
 

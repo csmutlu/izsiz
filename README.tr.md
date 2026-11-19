@@ -64,12 +64,13 @@ Android'de uygulama içinden seçilen fotoğrafların konumu sistem tarafından 
 
 **Masaüstü**
 - Dosya veya klasörleri sürükleyip bırak.
+- **Görsel yapıştırma ve kopyalama:** Kopyaladığın bir görseli veya dosyayı ⌘V / Ctrl+V (ya da Panodan yapıştır) ile temizle. Temiz görsel doğrudan panoya geri konur, sohbete yapıştırman yeterli. Temizlenen görsellerde ayrıca "Görseli kopyala" düğmesi var.
 - **Pano izleme:** Kopyaladığın her link anında temizlenir. Pencereyi kapatsan da tepside çalışmaya devam eder. macOS ilk seferde diğer uygulamalardan yapıştırma izni sorar.
 - **Sağ tık menüsü:** Finder'da (Hızlı Eylemler) ve Windows Gezgini'nde ("Diğer seçenekleri göster") "İzsiz ile temizle".
 - **Sıkı mod:** JPG/PNG/WebP görüntüler ham piksellerden yeniden çizilir. Böylece kodlamaya gizlenmiş izler de gider.
 
 **Telefon**
-- Fotoğraf, video veya dosya seç.
+- Fotoğraf, video veya dosya seç ya da panodaki görseli yapıştır. Temizlenen görseli panoya kopyalayabilirsin.
 - **Paylaş menüsü:** Instagram/X/TikTok'ta bir gönderiyi İzsiz'e paylaş, temiz link panoya kopyalanır. Galeriden bir fotoğraf paylaşırsan temiz kopyası çıkar.
 - Galeriye kaydet ya da temiz dosyayı paylaş.
 

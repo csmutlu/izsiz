@@ -111,6 +111,29 @@ document.addEventListener('drop', (e) => {
 });
 $('#pick-files').addEventListener('click', async () => addPaths(await api.pickFiles()));
 $('#pick-folder').addEventListener('click', async () => addPaths(await api.pickFolder()));
+
+// Yapıştır: panodaki dosyalar ya da görsel. Görselin temiz hali kendiliğinden panoya geri konur.
+async function pasteInto(tab) {
+  const r = await api.paste();
+  if (!r.paths.length) { toast(t('pasteEmpty')); return; }
+  if (tab === 'inspect') inspectPaths(r.paths);
+  else { selectTab('files'); addPaths(r.paths, { autoCopy: r.image }); }
+}
+$('#paste-files').addEventListener('click', () => pasteInto('files'));
+$('#paste-inspect').addEventListener('click', () => pasteInto('inspect'));
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'v' || e.shiftKey || e.altKey) return;
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return; // metin kutusunda normal yapıştırma
+  if (currentTab !== 'files' && currentTab !== 'inspect') return;
+  e.preventDefault();
+  pasteInto(currentTab);
+});
+
+async function copyOutput(item, { quiet = false } = {}) {
+  const kind = await api.copyFile(item.outPath);
+  if (kind && !quiet) toast(t(kind === 'image' ? 'imageCopied' : 'fileCopied'));
+  return kind;
+}
 $('#clear-list').addEventListener('click', () => {
   items.length = 0;
   $('#list').replaceChildren();
@@ -119,12 +142,12 @@ $('#clear-list').addEventListener('click', () => {
 api.onExternalPaths((paths) => { selectTab('files'); addPaths(paths); });
 
 let queue = Promise.resolve();
-async function addPaths(paths) {
+async function addPaths(paths, { autoCopy = false } = {}) {
   if (!paths || !paths.length) return;
   const files = await api.expand(paths);
   if (!files.length) { toast(t('noSupported')); return; }
   for (const f of files) {
-    const item = { ...f, status: 'wait' };
+    const item = { ...f, status: 'wait', autoCopy };
     items.push(item);
     item.node = renderItem(item);
     $('#list').append(item.node);
@@ -157,6 +180,7 @@ async function processItem(item) {
       delete item.data;
     }
     item.status = r.ok ? 'ok' : r.type ? 'err' : 'skip';
+    if (item.status === 'ok' && item.autoCopy && (await copyOutput(item, { quiet: true })) === 'image') toast(t('pastedCleaned'));
   } catch (e) {
     item.status = 'err';
     item.error = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -219,6 +243,12 @@ function updateItem(item) {
   const actions = el('div', 'actions');
   const show = el('button', 'btn small', t('showInFolder'));
   show.addEventListener('click', (e) => { e.stopPropagation(); api.show(item.outPath); });
+  const isImage = ['jpeg', 'png', 'webp', 'gif', 'heif'].includes(item.type);
+  if (isImage || settings.platform === 'darwin') {
+    const copy = el('button', 'btn small primary', t(isImage ? 'copyImage' : 'copyFile'));
+    copy.addEventListener('click', (e) => { e.stopPropagation(); copyOutput(item); });
+    actions.append(copy);
+  }
   actions.append(show);
   body.append(actions);
 }

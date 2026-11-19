@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('izsiz', {
   cleanText: invoke('text:clean'),
   readClipboard: invoke('clipboard:read'),
   writeClipboard: invoke('clipboard:write'),
+  paste: invoke('clipboard:paste'),
+  copyFile: invoke('clipboard:copyFile'),
   ready: invoke('renderer:ready'),
   contextMenuStatus: invoke('contextmenu:status'),
   setContextMenu: invoke('contextmenu:set'),

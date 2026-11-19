@@ -1,9 +1,10 @@
 import {
-  app, BrowserWindow, ipcMain, dialog, shell, clipboard, Tray, Menu, Notification, nativeImage, session,
+  app, BrowserWindow, ClipboardItem, ipcMain, dialog, shell, clipboard, Tray, Menu, Notification, nativeImage, session,
 } from 'electron';
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   cleanFile, cleanName, cleanText, SUPPORTED_EXTENSIONS, extOf,
   pickLanguage, localizeResult, localizeTextResult, CLEAN_SUFFIX, inspectFile,
@@ -24,7 +25,7 @@ let rendererReady = false;
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const DEFAULTS = {
-  outDir: '', randomName: false, keepOrientation: true, keepColorProfile: false, strict: false, clipboardWatch: false, lang: 'auto',
+  outDir: '', randomName: true, keepOrientation: true, keepColorProfile: false, strict: false, clipboardWatch: false, lang: 'auto',
 };
 let settings = { ...DEFAULTS };
 
@@ -47,6 +48,8 @@ const msg = () => MSG[lang()];
 
 function loadSettings() {
   try { settings = { ...DEFAULTS, ...JSON.parse(fss.readFileSync(settingsFile(), 'utf8')) }; } catch { /* ilk açılış */ }
+  // Rastgele ad varsayılan oldu; eski kayıtlı "kapalı" değeri bir kez açılır
+  if (!settings.nameV) { settings.randomName = true; settings.nameV = 1; }
 }
 function saveSettings() {
   try { fss.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch { /* yoksay */ }
@@ -150,15 +153,26 @@ function updateTray() {
 let watchTimer = null;
 let lastClip = '';
 
-function clipboardTick() {
-  const text = clipboard.readText();
+// Electron 45+ pano API'si eşzamansız
+const OS_FORMAT = (f) => `electron application/osclipboard;format="${f}"`;
+const readClipText = () => clipboard.readText().catch(() => '');
+
+let ticking = false;
+async function clipboardTick() {
+  if (ticking) return;
+  ticking = true;
+  try { await cleanClipboardText(); } catch { /* sonraki turda tekrar */ } finally { ticking = false; }
+}
+
+async function cleanClipboardText() {
+  const text = await readClipText();
   if (!text || text === lastClip || text.length > 20000) return;
   // Kopyalanan resim/dosya varsa panoya dokunma (yalnızca düz metin değiştirilir)
-  if (!clipboard.readImage().isEmpty()) { lastClip = text; return; }
+  if (await clipboard.has('image/png') || await clipboard.has('text/uri-list')) { lastClip = text; return; }
   lastClip = text;
   const r = localizeTextResult(cleanText(text, { strict: settings.strict }), lang());
   if (r.text === text) return;
-  clipboard.writeText(r.text);
+  await clipboard.writeText(r.text);
   lastClip = r.text;
   const removed = r.links.flatMap((l) => l.removed);
   const item = { at: Date.now(), original: text, cleaned: r.text, removed, invisible: r.invisibleRemoved, warnings: r.links.flatMap((l) => l.warnings) };
@@ -176,7 +190,7 @@ function applyWatch() {
   clearInterval(watchTimer);
   watchTimer = null;
   if (settings.clipboardWatch) {
-    lastClip = clipboard.readText();
+    readClipText().then((t) => { lastClip = t; });
     watchTimer = setInterval(clipboardTick, 700);
   }
   updateTray();
@@ -221,8 +235,13 @@ async function uniquePath(p) {
   return candidate;
 }
 
+// Panodan yapıştırılan görseller önce buraya yazılır; temiz kopya "İndirilenler"e (veya seçilen klasöre) gider
+const pasteDir = () => path.join(app.getPath('temp'), 'izsiz-pano');
+const isPasted = (p) => path.dirname(p) === pasteDir();
+
 async function writeOutput(srcPath, data) {
-  const dir = settings.outDir && fss.existsSync(settings.outDir) ? settings.outDir : path.dirname(srcPath);
+  const fallback = isPasted(srcPath) ? app.getPath('downloads') : path.dirname(srcPath);
+  const dir = settings.outDir && fss.existsSync(settings.outDir) ? settings.outDir : fallback;
   const target = await uniquePath(path.join(dir, cleanName(path.basename(srcPath), { random: settings.randomName, suffix: CLEAN_SUFFIX[lang()] })));
   // Yeni dosya: orijinalin oluşturma tarihi, "nereden indirildi" bilgisi ve etiketleri taşınmaz
   await fs.writeFile(target, data, { flag: 'wx' });
@@ -279,8 +298,62 @@ ipcMain.handle('map:open', (_e, lat, lon) => {
   shell.openExternal(`https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`);
 });
 ipcMain.handle('text:clean', (_e, text) => localizeTextResult(cleanText(text, { strict: settings.strict }), lang()));
-ipcMain.handle('clipboard:read', () => clipboard.readText());
-ipcMain.handle('clipboard:write', (_e, text) => { clipboard.writeText(text); lastClip = text; return true; });
+ipcMain.handle('clipboard:read', () => readClipText());
+
+// Panodaki dosyalar (Finder/Gezgin'de "Kopyala") veya görsel (ekran görüntüsü, tarayıcıdan kopyalanan resim)
+async function clipboardItemData(type) {
+  for (const item of await clipboard.read()) {
+    if (item.types.includes(type)) return Buffer.from(await (await item.getType(type)).arrayBuffer());
+  }
+  return null;
+}
+
+async function clipboardFilePaths() {
+  const out = [];
+  const list = await clipboardItemData('text/uri-list').catch(() => null);
+  for (const line of String(list || '').split(/\r?\n/)) {
+    if (line.startsWith('file://')) try { out.push(fileURLToPath(line.trim())); } catch { /* yoksay */ }
+  }
+  if (!out.length && process.platform === 'win32') {
+    const raw = await clipboardItemData(OS_FORMAT('FileNameW')).catch(() => null);
+    const p = raw && raw.toString('utf16le').split('\0')[0];
+    if (p) out.push(p);
+  }
+  return out.filter((p) => fss.existsSync(p));
+}
+
+const RAW_IMAGE_TYPES = [[OS_FORMAT('public.heic'), 'heic'], [OS_FORMAT('public.jpeg'), 'jpg'], ['image/png', 'png']];
+
+ipcMain.handle('clipboard:paste', async () => {
+  const files = await clipboardFilePaths();
+  if (files.length) return { paths: files, image: false };
+  // Kaynağın kendi dosya verisi varsa onu al (içindeki meta veri de görünsün, temizlensin)
+  let data = null, ext = 'png';
+  for (const [type, e] of RAW_IMAGE_TYPES) {
+    const b = await clipboardItemData(type).catch(() => null);
+    if (b && b.length > 16) { data = b; ext = e; break; }
+  }
+  if (!data) return { paths: [], image: false };
+  await fs.mkdir(pasteDir(), { recursive: true });
+  const p = await uniquePath(path.join(pasteDir(), `${lang() === 'tr' ? 'pano' : 'clipboard'}.${ext}`));
+  await fs.writeFile(p, data);
+  return { paths: [p], image: true };
+});
+
+// Temiz dosyayı panoya koy: görsel ise görüntü olarak (her yere yapıştırılır), değilse dosya olarak
+ipcMain.handle('clipboard:copyFile', async (_e, p) => {
+  const data = await fs.readFile(p);
+  const img = nativeImage.createFromBuffer(data);
+  const url = pathToFileURL(p).href;
+  const entry = img.isEmpty() ? {} : { 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) };
+  if (/\.jpe?g$/i.test(p)) entry[OS_FORMAT('public.jpeg')] = new Blob([data]); // temiz JPEG olduğu gibi
+  if (img.isEmpty()) entry['text/uri-list'] = url; // Finder/Gezgin'e dosya olarak yapıştırılır
+  await clipboard.write([new ClipboardItem(entry)]);
+  lastClip = await readClipText();
+  return img.isEmpty() ? 'file' : 'image';
+});
+
+ipcMain.handle('clipboard:write', async (_e, text) => { await clipboard.writeText(text); lastClip = text; return true; });
 ipcMain.handle('renderer:ready', () => {
   rendererReady = true;
   const p = pendingPaths;
@@ -309,6 +382,7 @@ app.whenReady().then(() => {
   });
 
   loadSettings();
+  fs.rm(pasteDir(), { recursive: true, force: true }).catch(() => {}); // önceki oturumdan kalan yapıştırmalar
   pendingPaths.push(...pathsFromArgv(process.argv));
   tray = new Tray(trayIcon());
   tray.on('click', () => { if (process.platform !== 'darwin') showWindow(); });

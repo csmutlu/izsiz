@@ -139,10 +139,12 @@ export function cleanName(name, { random = false, suffix = '_temiz' } = {}) {
   const ext = extOf(name);
   const base = ext ? name.slice(0, -(ext.length + 1)) : name;
   if (random) {
-    let r = '';
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    for (let i = 0; i < 10; i++) r += chars[Math.floor(Math.random() * chars.length)];
-    return ext ? `${r}.${ext}` : r;
+    // Orijinal addan hiçbir iz kalmasın: 16 haneli rastgele onaltılık ad
+    const bytes = new Uint8Array(8);
+    if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    const r = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return ext ? `${r}.${ext.toLowerCase()}` : r;
   }
   return ext ? `${base}${suffix}.${ext}` : `${base}${suffix}`;
 }

@@ -89,6 +89,16 @@ async function processAsset(asset, settings) {
   return { ...r, data: undefined, removed, outUri: out.uri, outName: out.name };
 }
 
+// Temiz görseli panoya koy (sohbetlere doğrudan yapıştırılabilsin)
+async function copyImageFile(uri) {
+  try {
+    await Clipboard.setImageAsync(await new File(uri).base64());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ------------------------------------------------------------ inceleme
 
 async function inspectAsset(asset, lang) {
@@ -123,7 +133,7 @@ function Main() {
   const s = makeStyles(c);
 
   const [tab, setTab] = useState('files');
-  const [settings, setSettingsState] = useState({ ...DEFAULT_OPTIONS, randomName: false, lang: 'auto' });
+  const [settings, setSettingsState] = useState({ ...DEFAULT_OPTIONS, randomName: true, nameV: 1, lang: 'auto' });
   const [items, setItems] = useState([]);
   const [inspections, setInspections] = useState([]);
   const [linkIn, setLinkIn] = useState('');
@@ -153,6 +163,7 @@ function Main() {
         const f = settingsFile();
         if (f.exists) {
           const saved = { ...settingsRef.current, ...JSON.parse(await f.text()) };
+          if (!saved.nameV) { saved.randomName = true; saved.nameV = 1; } // rastgele ad varsayılan oldu
           settingsRef.current = saved;
           setSettingsState(saved);
           if (saved.lastTab === 'inspect') setTab('inspect');
@@ -190,12 +201,14 @@ function Main() {
         try {
           const r = await processAsset(it.asset, settingsRef.current);
           updateItem(it.id, { ...r, status: r.ok ? 'ok' : r.type ? 'err' : 'skip' });
+          // Panodan yapıştırılan görselin temiz hali panoya geri konur
+          if (r.ok && it.asset.pasted && (await copyImageFile(r.outUri))) toast(translator(langOf(settingsRef.current))('pastedCleaned'));
         } catch (e) {
           updateItem(it.id, { status: 'err', error: String((e && e.message) || e) });
         }
       });
     }
-  }, []);
+  }, [toast]);
 
   const inspectAssets = useCallback((assets) => {
     if (!assets.length) return;
@@ -274,6 +287,25 @@ function Main() {
     target(r.assets.map((a) => ({ uri: a.uri, name: a.name, size: a.size })));
   };
 
+  const pasteImage = async (target = addAssets) => {
+    try {
+      if (!(await Clipboard.hasImageAsync())) { toast(t('pasteEmpty')); return; }
+      const img = await Clipboard.getImageAsync({ format: 'png' });
+      if (!img) { toast(t('pasteEmpty')); return; }
+      const f = uniqueFile(outDir(), `${lang === 'tr' ? 'pano' : 'clipboard'}-${Date.now()}.png`);
+      f.create();
+      await f.write(img.data.replace(/^data:[^,]*,/, ''), { encoding: 'base64' });
+      target([{ uri: f.uri, name: `${lang === 'tr' ? 'pano' : 'clipboard'}.png`, size: f.size, pasted: true }]);
+    } catch (e) {
+      Alert.alert(t('error'), String((e && e.message) || e));
+    }
+  };
+
+  const copyItem = async (it) => {
+    if (await copyImageFile(it.outUri)) toast(t('imageCopied'));
+    else toast(t('copyFailed'));
+  };
+
   const shareItem = async (it) => {
     try {
       await Sharing.shareAsync(it.outUri, { mimeType: MIME[it.type], dialogTitle: t('shareDialog') });
@@ -328,6 +360,7 @@ function Main() {
               <View style={s.row}>
                 <Btn s={s} primary label={t('pickPhotos')} onPress={() => pickPhotos()} />
                 <Btn s={s} label={t('pickFiles')} onPress={() => pickFiles()} />
+                <Btn s={s} label={t('pasteBtn')} onPress={() => pasteImage()} />
               </View>
               <Text style={s.hint}>{t('shareTip')}</Text>
             </View>
@@ -338,7 +371,7 @@ function Main() {
                 <Pressable onPress={clearList}><Text style={s.link}>{t('clearList')}</Text></Pressable>
               </View>
             )}
-            {items.map((it) => <FileItem key={it.id} it={it} s={s} c={c} t={t} onShare={shareItem} onGallery={saveToGallery} onInspect={() => inspectAssets([it.asset])} />)}
+            {items.map((it) => <FileItem key={it.id} it={it} s={s} c={c} t={t} onShare={shareItem} onGallery={saveToGallery} onCopy={copyItem} onInspect={() => inspectAssets([it.asset])} />)}
           </>
         )}
 
@@ -350,6 +383,7 @@ function Main() {
               <View style={s.row}>
                 <Btn s={s} primary label={t('pickPhotos')} onPress={() => pickPhotos(inspectAssets)} />
                 <Btn s={s} label={t('pickFiles')} onPress={() => pickFiles(inspectAssets)} />
+                <Btn s={s} label={t('pasteBtn')} onPress={() => pasteImage(inspectAssets)} />
               </View>
               {Platform.OS === 'android' && <Text style={s.hint}>{t('inspectAndroidNote')}</Text>}
             </View>
@@ -471,10 +505,11 @@ function Opt({ s, c, title, desc, value, onChange, last }) {
   );
 }
 
-function FileItem({ it, s, c, t, onShare, onGallery, onInspect }) {
+function FileItem({ it, s, c, t, onShare, onGallery, onCopy, onInspect }) {
   const [open, setOpen] = useState(false);
   const found = it.found || [];
   const isMedia = ['jpeg', 'png', 'webp', 'gif', 'heif', 'mp4'].includes(it.type);
+  const isImage = isMedia && it.type !== 'mp4';
   let pill = { text: t('waiting'), style: s.pillWait };
   if (it.status === 'busy') pill = { text: t('cleaning'), style: s.pillWait };
   if (it.status === 'ok') pill = { text: t('cleaned'), style: s.pillOk };
@@ -511,6 +546,7 @@ function FileItem({ it, s, c, t, onShare, onGallery, onInspect }) {
           )}
           <View style={s.row}>
             <Btn s={s} small primary label={t('shareSave')} onPress={() => onShare(it)} />
+            {isImage && <Btn s={s} small label={t('copyImage')} onPress={() => onCopy(it)} />}
             {isMedia && <Btn s={s} small label={t('saveGallery')} onPress={() => onGallery(it)} />}
             <Btn s={s} small label={open ? t('hide') : t('details')} onPress={() => setOpen(!open)} />
             <Btn s={s} small label={t('inspectOriginal')} onPress={onInspect} />
