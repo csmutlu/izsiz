@@ -8,6 +8,7 @@ import { cleanZip } from './office.js';
 import { cleanInvisible, isUtf8 } from './text.js';
 
 export { cleanUrl, cleanText } from './url.js';
+export { expandText, hasShortLink } from './expand.js';
 export { cleanInvisible } from './text.js';
 export { readExif } from './exif.js';
 export { inspectFile, GROUP_ORDER } from './inspect.js';

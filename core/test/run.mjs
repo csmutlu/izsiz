@@ -178,15 +178,114 @@ const links = [
   ['https://l.facebook.com/l.php?u=https%3A%2F%2Fornek.com%2Fhaber%3Futm_source%3Dfb%26id%3D5&h=AT0', 'https://ornek.com/haber?id=5'],
   ['https://ornek.com/sayfa?id=7&utm_source=x&fbclid=IwAR0', 'https://ornek.com/sayfa?id=7'],
   ['https://www.linkedin.com/posts/kisi_activity-123?utm_source=share&rcm=ACoAA', 'https://www.linkedin.com/posts/kisi_activity-123'],
+  ["https://x.com/search?q=izsiz&src=typed_query&f=live", "https://x.com/search?q=izsiz&f=live"],
+  ["https://x.com/intent/tweet?text=selam&url=https%3A%2F%2Fa.com&ref_src=twsrc", "https://x.com/intent/tweet?text=selam&url=https%3A%2F%2Fa.com"],
+  ["https://www.amazon.com.tr/s?k=kulakl%C4%B1k&crid=ABC&sprefix=kul&ref=nb_sb_noss", "https://www.amazon.com.tr/s?k=kulakl%C4%B1k"],
+  ["https://www.instagram.com/p/C8abc/?img_index=3&igsh=abc", "https://www.instagram.com/p/C8abc/?img_index=3"],
+  ["https://www.reddit.com/search/?q=izmir&sort=new&share_id=1", "https://www.reddit.com/search/?q=izmir&sort=new"],
+  ["https://preview.redd.it/a.png?width=640&auto=webp&s=abcdef", "https://preview.redd.it/a.png?width=640&auto=webp&s=abcdef"],
+  ["https://translate.google.com/?sl=en&tl=tr&text=hello&op=translate", "https://translate.google.com/?sl=en&tl=tr&text=hello&op=translate"],
+  ["https://docs.google.com/document/d/1abc/edit?usp=sharing&ouid=1234&rtpof=true&sd=true#heading=h.1", "https://docs.google.com/document/d/1abc/edit#heading=h.1"],
+  ["https://drive.google.com/file/d/1a/view?usp=drive_link&resourcekey=0-x", "https://drive.google.com/file/d/1a/view?resourcekey=0-x"],
+  ["https://github.com/a/b/blob/main/x.js?ref=dev", "https://github.com/a/b/blob/main/x.js?ref=dev"],
+  ["https://kargo.ornek.com/takip?tracking_id=123&trackingId=9&code=5", "https://kargo.ornek.com/takip?tracking_id=123&trackingId=9&code=5"],
+  ["https://b.s3.amazonaws.com/a?X-Amz-Signature=ab&utm_source=x", "https://b.s3.amazonaws.com/a?X-Amz-Signature=ab&utm_source=x"],
+  ["https://accounts.google.com/o/oauth2/auth?client_id=1&source=share", "https://accounts.google.com/o/oauth2/auth?client_id=1&source=share"],
+  ["https://ornek.com/hava?source=meteoroloji&from=2026-01-01", "https://ornek.com/hava?source=meteoroloji&from=2026-01-01"],
+  ["https://ornek.com/a?b&c=&d=1#bolum", "https://ornek.com/a?b&c=&d=1#bolum"],
+  ["https://ornek.com/a#:~:text=merhaba", "https://ornek.com/a#:~:text=merhaba"],
+  ["https://us02web.zoom.us/j/123?pwd=abc", "https://us02web.zoom.us/j/123?pwd=abc"],
+  ["https://www.dropbox.com/scl/fi/a/b.pdf?rlkey=k&st=tt&dl=0", "https://www.dropbox.com/scl/fi/a/b.pdf?rlkey=k&dl=0"],
+  ["https://t.me/bot?start=abc", "https://t.me/bot?start=abc"],
+  ["https://id.wikipedia.org/wiki/Turki?wprov=sfla1", "https://id.wikipedia.org/wiki/Turki"],
+  ["https://www.xiaohongshu.com/explore/1?xsec_token=T&xsec_source=app_share&shareRedId=N", "https://www.xiaohongshu.com/explore/1?xsec_token=T"],
+  ["https://www.google.com/search?q=izmir&sca_esv=1&sxsrf=A&ei=x&ved=y&uact=5&oq=izm&gs_lp=E&sclient=gws-wiz&udm=2", "https://www.google.com/search?q=izmir&udm=2"],
+  ["https://www.google.de/maps/place/Kordon/@38.4,27.1,15z?entry=ttu&g_ep=EgoyMDI", "https://www.google.de/maps/place/Kordon/@38.4,27.1,15z"],
+  ["https://stackoverflow.com/a/12345/67890", "https://stackoverflow.com/a/12345"],
+  ["https://stackoverflow.com/questions/12345/baslik?rq=3", "https://stackoverflow.com/questions/12345/baslik"],
+  ["https://open.spotify.com/intl-tr/track/4uLU?si=1&utm_source=copy-link", "https://open.spotify.com/track/4uLU"],
+  ["https://www.ebay.com/itm/Eski-Saat/123456789012?hash=item1&_trkparms=a&var=5", "https://www.ebay.com/itm/123456789012?var=5"],
+  ["https://www.trendyol.com/marka/urun-p-123?boutiqueId=6&merchantId=7&adjust_t=x&utm_campaign=y", "https://www.trendyol.com/marka/urun-p-123?boutiqueId=6&merchantId=7"],
+  ["https://www.trendyol.com/sr?q=ayakkab%C4%B1&pi=2&sst=PRICE_BY_ASC", "https://www.trendyol.com/sr?q=ayakkab%C4%B1&pi=2&sst=PRICE_BY_ASC"],
+  ["https://www.aliexpress.com/item/100500.html?spm=a2g&algo_pvid=1&pdp_npi=4", "https://www.aliexpress.com/item/100500.html"],
+  ["https://www.etsy.com/listing/123/kolye?click_key=a&ref=search&variation0=9", "https://www.etsy.com/listing/123/kolye?variation0=9"],
+  ["https://www.nytimes.com/2026/01/01/a.html?smid=url-share&unlocked_article_code=1.A", "https://www.nytimes.com/2026/01/01/a.html?unlocked_article_code=1.A"],
+  ["https://ornek.com/haber?ref=producthunt&source=twitter&id=3", "https://ornek.com/haber?id=3"],
+  ["https://ornek.com/haber?id=3&amp;utm_source=a&amp;utm_medium=b", "https://ornek.com/haber?id=3"],
+  ["https://ornek.com/haber#utm_source=rss&utm_medium=feed", "https://ornek.com/haber"],
+  ["https://ornek.com/sayfa;jsessionid=A1B2?id=2", "https://ornek.com/sayfa?id=2"],
+  ["https://ornek.com/?UTM_Source=a&FBCLID=b&_hsenc=c&mc_eid=d&oly_enc_id=e&gad_source=1&srsltid=f", "https://ornek.com/"],
+  ["https://www.bing.com/ck/a?!&&p=ab&ptn=3&u=a1aHR0cHM6Ly9vcm5lay5jb20vYT9pZD0xJnV0bV9zb3VyY2U9eA&ntb=1", "https://ornek.com/a?id=1"],
+  ["https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fornek.com%2Fa%3Fid%3D1&data=05%7Cali%40ornek.com", "https://ornek.com/a?id=1"],
+  ["https://urldefense.com/v3/__https://ornek.com/a?id=1__;!!abc$", "https://ornek.com/a?id=1"],
+  ["https://www.google.com.tr/url?sa=t&url=https%3A%2F%2Fornek.com%2F%3Ffbclid%3D1&usg=A", "https://ornek.com/"],
+  ["https://www.google.com/amp/s/www.ornek.com/haber/amp/", "https://www.ornek.com/haber/amp/"],
+  ["https://www.awin1.com/cread.php?awinmid=1&awinaffid=2&ued=https%3A%2F%2Fmagaza.com%2Fu%2F1", "https://magaza.com/u/1"],
+  ["https://l.instagram.com/?u=https%3A%2F%2Fl.facebook.com%2Fl.php%3Fu%3Dhttps%253A%252F%252Fornek.com%252F&e=A", "https://ornek.com/"],
+  ["https://www.google.com/url?q=javascript:alert(1)", "https://www.google.com/url?q=javascript:alert(1)"],
 ];
 for (const [inp, want] of links) {
   const r = cleanUrl(inp);
   ok(r.cleaned === want, `${inp}\n      -> ${r.cleaned}\n      want ${want}`);
 }
+for (const k of ['id', 'q', 'query', 'search', 's', 'p', 'page', 'lang', 'hl', 'v', 't', 'code', 'token', 'key', 'sku', 'size', 'color', 'sort', 'filter', 'category', 'tab', 'view', 'date', 'from', 'to',
+  'lat', 'lon', 'zoom', 'url', 'next', 'redirect', 'file', 'name', 'user', 'email', 'pid', 'cid', 'sid', 'uid', 'tid', 'source', 'src', 'mode', 'format', 'w', 'h', 'width', 'height', 'ad_id', 'tracking_id', 'trackingnumber',
+  'pwd', 'invite', 'session', 'list', 'index', 'article', 'product', 'variant', 'model', 'year', 'limit', 'offset', 'cursor', 'utc', 'gallery', 'fbx', 'gcd', 'refresh', 'reference', 'refund', 'share_code_x']) {
+  const u = `https://ornek.com/a?${k}=abc123`;
+  ok(cleanUrl(u).cleaned === u, 'functional param removed: ' + k);
+}
+ok(cleanUrl('https://ornek.com/%E0%A4%A?x=%').cleaned === 'https://ornek.com/%E0%A4%A?x=%', 'broken escapes');
 const t = cleanText('Şuna bak: https://x.com/a/status/1?s=19&t=Q (çok iyi)\u200b https://vm.tiktok.com/ZMabc/');
 ok(t.text === 'Şuna bak: https://x.com/a/status/1 (çok iyi) https://vm.tiktok.com/ZMabc/', 'cleanText: ' + t.text);
 ok(t.links[1].warnings.length === 1, 'short link warning');
 ok(t.invisibleRemoved === 1, 'invisible count');
+
+// Kısa link açma: sahte sunucuyla, internete çıkmadan
+{
+  const { expandText } = await import('../src/index.js');
+  const R = (location, status = 301) => ({ status, location, body: '' });
+  const P = (body) => ({ status: 200, location: '', body });
+  const NET = {
+    'https://vt.tiktok.com/ZSabc/': R('https://www.tiktok.com/@a/photo/77?_r=1&_t=ZS-9'),
+    'https://vm.tiktok.com/ZMdead/': R('https://www.tiktok.com/?_r=1', 302),
+    'https://t.co/abc': R('https://bit.ly/xyz'),
+    'https://bit.ly/xyz': R('http://ornek.com/haber?id=5&utm_source=tw'),
+    'https://pin.it/1ab': R('https://api.pinterest.com/url_shortener/1ab/redirect/', 308),
+    'https://api.pinterest.com/url_shortener/1ab/redirect/': R('https://www.pinterest.com/pin/99/sent/?invite_code=q&sender=1'),
+    'https://instagram.com/share/reel/BA1': R('https://www.instagram.com/share/reel/BA1'),
+    'https://www.instagram.com/share/reel/BA1': R('https://www.instagram.com/accounts/login/?next=https%3A%2F%2Fwww.instagram.com%2Freel%2FCx%2F%3Figsh%3D1', 302),
+    'https://www.facebook.com/share/12Fp/': P('<html><head><link rel="canonical" href="https://www.facebook.com/ali/posts/123?rdid=x&amp;share_url=y"></head>'),
+    'https://lnkd.in/d-1': P('<link rel="canonical" href="https://www.linkedin.com"><a data-tracking-control-name="external_url_click" href="https://ornek.com/a?x=1&amp;utm_medium=li">'),
+    'https://snapchat.com/t/AB': R('https://www.snapchat.com:443/t/AB'),
+    'https://www.snapchat.com/t/AB': R('snapchat://add'),
+    'https://amzn.eu/d/0Z': R('https://www.amazon.de/dp/B0757LKXRV?ref_=cm_sw_r_cp_ud_dp_B652'),
+    'https://is.gd/loop': R('https://is.gd/loop'),
+  };
+  const asked = [];
+  const hop = async (u) => { asked.push(u); if (!NET[u]) throw new Error('ağ yok'); return NET[u]; };
+  const cases = [
+    ['https://vt.tiktok.com/ZSabc/', 'https://www.tiktok.com/@a/photo/77'],
+    ['https://vm.tiktok.com/ZMdead/', null],
+    ['https://t.co/abc', 'http://ornek.com/haber?id=5'],
+    ['https://pin.it/1ab', 'https://www.pinterest.com/pin/99/'],
+    ['https://instagram.com/share/reel/BA1', 'https://www.instagram.com/reel/Cx/'],
+    ['https://www.facebook.com/share/12Fp/', 'https://www.facebook.com/ali/posts/123'],
+    ['https://lnkd.in/d-1', 'https://ornek.com/a?x=1'],
+    ['https://snapchat.com/t/AB', null],
+    ['http://amzn.eu/d/0Z', 'https://www.amazon.de/dp/B0757LKXRV'],
+    ['https://is.gd/loop', null],
+    ['https://cutt.ly/yok', null],
+  ];
+  for (const [inp, want] of cases) {
+    const r = await expandText(`bak ${inp}, güzel`, {}, hop);
+    ok(r.text === `bak ${want || inp}, güzel`, `expand ${inp} -> ${r.text}`);
+    ok(want ? !r.expandFailed && !r.links[0].warnings.length && r.links[0].removed.includes('kısa link kodu') : r.expandFailed === 1 && /açılamadı/.test(r.links[0].warnings[0]), 'expand result ' + inp);
+  }
+  ok(!asked.some((u) => /ornek\.com|tiktok\.com\/@|amazon\.de|\/posts\//.test(u)), 'asıl siteye bağlanılmamalı');
+  asked.length = 0;
+  await expandText('https://x.com/a/status/1?s=19 https://ornek.com/a', {}, hop);
+  ok(!asked.length, 'kısa olmayan link için ağ kullanılmamalı');
+}
 
 // İngilizce çeviri
 ok(localize('APP13 meta verisi', 'en') === 'APP13 metadata', 'localize pattern');

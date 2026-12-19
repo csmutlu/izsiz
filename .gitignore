@@ -23,3 +23,5 @@ mobile/dist/
 *.p12
 *.mobileprovision
 dist-release/
+extension/dist/
+mobile/modules/*/android/build/

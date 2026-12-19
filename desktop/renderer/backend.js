@@ -7,7 +7,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import {
-  cleanFile, cleanName, cleanText, SUPPORTED_EXTENSIONS, localizeResult, localizeTextResult, CLEAN_SUFFIX, inspectFile,
+  cleanFile, cleanName, cleanText, expandText, hasShortLink, SUPPORTED_EXTENSIONS, localizeResult, localizeTextResult, CLEAN_SUFFIX, inspectFile,
 } from '../../core/src/index.js';
 
 const REENCODABLE = new Set(['jpeg', 'png', 'webp']);
@@ -15,8 +15,8 @@ const IMAGE_EXT = /\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?)$/i;
 const basename = (p) => String(p).split(/[\\/]/).pop();
 
 const MSG = {
-  tr: { cleaned: 'Link temizlendi', invisible: (n) => `${n} görünmez karakter silindi`, tooBig: 'Dosya 2 GB’den büyük.' },
-  en: { cleaned: 'Link cleaned', invisible: (n) => `${n} invisible characters removed`, tooBig: 'The file is larger than 2 GB.' },
+  tr: { cleaned: 'Link temizlendi', image: 'Görsel temizlendi', imageBody: 'Kopyaladığınız görseldeki meta veriler silindi', invisible: (n) => `${n} görünmez karakter silindi`, tooBig: 'Dosya 2 GB’den büyük.' },
+  en: { cleaned: 'Link cleaned', image: 'Image cleaned', imageBody: 'Metadata was removed from the image you copied', invisible: (n) => `${n} invisible characters removed`, tooBig: 'The file is larger than 2 GB.' },
 };
 
 let settings = {};
@@ -24,9 +24,7 @@ const lang = () => (settings.uiLang === 'tr' ? 'tr' : 'en');
 const msg = () => MSG[lang()];
 
 function useSettings(s) {
-  const watchChanged = !!s.clipboardWatch !== !!settings.clipboardWatch;
   settings = s;
-  if (watchChanged) applyWatch();
   return s;
 }
 
@@ -77,6 +75,14 @@ async function inspect(path) {
 
 let lastClip = '';
 
+// Kısa linkler yalnızca ayar açıksa ve metinde kısa link varsa sorulur
+const hop = (url) => invoke('expand_hop', { url });
+const cleanLocal = (text) => cleanText(text, { strict: settings.strict });
+async function cleanAny(text) {
+  const r = cleanLocal(text);
+  return settings.expandShort && hasShortLink(r) ? expandText(text, { strict: settings.strict }, hop) : r;
+}
+
 async function writeClipboard(text) {
   await invoke('clip_write_text', { text });
   lastClip = text;
@@ -104,9 +110,10 @@ async function copyFile(path) {
   return kind;
 }
 
-// Pano izleme: kopyalanan linklerdeki takip kodları anında silinir
+// Pano izleme: kopyalanan linklerdeki takip kodları ve görsellerdeki meta veriler anında silinir.
+// İçerik sadece yeni bir şey kopyalanınca okunur.
 const cleanedListeners = [];
-let watchTimer = null;
+let lastSeq = -1;
 let ticking = false;
 
 async function notify(title, body) {
@@ -117,14 +124,34 @@ async function notify(title, body) {
   } catch { /* bildirim yoksa sessizce geç */ }
 }
 
+// Yalnızca kişisel olmayan bilgi içeren görselleri yeniden yazmaya değmez (ör. her ekran görüntüsündeki renk profili)
+const HARMLESS = /^(ICC renk profili|Dosya sistemi bilgileri|Ek PNG parçası)/;
+
+async function cleanClipboardImage(seq) {
+  const bytes = new Uint8Array(await invoke('clip_watched_image'));
+  if (!bytes.length) return;
+  const r = await cleanFile(bytes, '', { ...settings, strict: false });
+  if (!r.ok || (!r.found.length && r.removed.every((x) => HARMLESS.test(x)))) return;
+  const ext = { jpeg: 'jpg', png: 'png', heif: 'heic' }[r.type];
+  if (!ext) return;
+  const now = await invoke('clip_replace_image', r.data, { headers: { 'x-seq': String(seq), 'x-ext': ext } });
+  if (now == null) return; // o arada başka bir şey kopyalandı
+  lastSeq = now;
+  const found = localizeResult(r, lang()).found.map((f) => f.label);
+  const item = { at: Date.now(), image: true, cleaned: found.length ? `${msg().image}: ${[...new Set(found)].slice(0, 5).join(', ')}` : msg().image };
+  cleanedListeners.forEach((cb) => cb(item));
+  if (!document.hasFocus()) notify(msg().image, msg().imageBody);
+}
+
 async function cleanClipboardText() {
   const text = await invoke('clip_read_text');
   if (!text || text === lastClip || text.length > 20000) return;
   // Kopyalanan resim/dosya varsa panoya dokunma (yalnızca düz metin değiştirilir)
   if (await invoke('clip_has_non_text')) { lastClip = text; return; }
   lastClip = text;
-  const r = localizeTextResult(cleanText(text, { strict: settings.strict }), lang());
-  if (r.text === text) return;
+  const r = localizeTextResult(await cleanAny(text), lang());
+  if (r.text === text) { if (r.expandFailed) lastClip = ''; return; } // aynı link tekrar kopyalanırsa yeniden dene
+  if ((await invoke('clip_read_text')) !== text) return; // kısa link açılırken başka bir şey kopyalandı
   await writeClipboard(r.text);
   const item = {
     at: Date.now(), original: text, cleaned: r.text,
@@ -136,17 +163,24 @@ async function cleanClipboardText() {
   }
 }
 
-function applyWatch() {
-  clearInterval(watchTimer);
-  watchTimer = null;
-  if (!settings.clipboardWatch) return;
-  invoke('clip_read_text').then((t) => { lastClip = t; });
-  watchTimer = setInterval(async () => {
-    if (ticking) return;
-    ticking = true;
-    try { await cleanClipboardText(); } catch { /* sonraki turda tekrar */ } finally { ticking = false; }
-  }, 700);
-}
+// Panonun değiştiğini Rust haber verir (sayfa zamanlayıcıları pencere gizliyken donar)
+let pendingSeq = null;
+
+listen('clip-changed', async (e) => {
+  pendingSeq = e.payload;
+  if (ticking) return;
+  ticking = true;
+  while (pendingSeq != null) {
+    const seq = pendingSeq;
+    pendingSeq = null;
+    if (seq === lastSeq || !settings.clipboardWatch) continue;
+    try {
+      await cleanClipboardText();
+      await cleanClipboardImage(seq);
+    } catch (err) { invoke('dev_log', { msg: `clipboard: ${err}` }); }
+  }
+  ticking = false;
+});
 
 // ------------------------------------------------------------ API
 
@@ -176,7 +210,11 @@ window.izsiz = {
     // Uygulama içinden ağ kapalı; harita varsayılan tarayıcıda, yalnızca kullanıcı isterse açılır
     return openUrl(`https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`);
   },
-  cleanText: async (text) => localizeTextResult(cleanText(text, { strict: settings.strict }), lang()),
+  cleanText: async (text) => {
+    const r = cleanLocal(text);
+    return { ...localizeTextResult(r, lang()), short: hasShortLink(r) };
+  },
+  expandText: async (text) => localizeTextResult(await cleanAny(text), lang()),
   readClipboard: () => invoke('clip_read_text'),
   writeClipboard,
   paste: () => invoke('clip_paste'),

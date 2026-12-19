@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Animated, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
+  ActivityIndicator, Alert, Animated, AppState, BackHandler, ToastAndroid, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text,
   TextInput, useColorScheme, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -13,9 +13,10 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { File, Directory, Paths } from 'expo-file-system';
 import {
-  cleanFile, cleanText, cleanName, inspectFile, DEFAULT_OPTIONS, localizeResult, localizeTextResult, CLEAN_SUFFIX,
+  cleanFile, cleanText, cleanName, expandText, hasShortLink, inspectFile, DEFAULT_OPTIONS, localizeResult, localizeTextResult, CLEAN_SUFFIX,
 } from '../core/src/index.js';
 import { STRINGS, systemLanguage } from './strings.js';
+import { canExpand, hop } from './modules/link-hop';
 
 const BADGE = { jpeg: 'JPG', png: 'PNG', webp: 'WEBP', gif: 'GIF', svg: 'SVG', heif: 'HEIC', pdf: 'PDF', ooxml: 'OFFICE', odf: 'ODF', zip: 'ZIP', mp4: 'VIDEO', mp3: 'MP3', text: 'TXT' };
 const MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heif: 'image/heic', pdf: 'application/pdf', mp4: 'video/mp4', mp3: 'audio/mpeg', svg: 'image/svg+xml', text: 'text/plain', zip: 'application/zip' };
@@ -133,7 +134,7 @@ function Main() {
   const s = makeStyles(c);
 
   const [tab, setTab] = useState('files');
-  const [settings, setSettingsState] = useState({ ...DEFAULT_OPTIONS, randomName: true, nameV: 1, lang: 'auto' });
+  const [settings, setSettingsState] = useState({ ...DEFAULT_OPTIONS, randomName: true, nameV: 1, lang: 'auto', autoClip: Platform.OS === 'android', expandShort: false });
   const [items, setItems] = useState([]);
   const [inspections, setInspections] = useState([]);
   const [linkIn, setLinkIn] = useState('');
@@ -228,17 +229,31 @@ function Main() {
     }
   }, []);
 
-  const runLinkClean = useCallback((text, { copy = false } = {}) => {
+  // Önce anında yerel temizlik; kısa link varsa ve ayar açıksa ardından asıl adres sorulur.
+  const linkRun = useRef(0);
+  const [expanding, setExpanding] = useState(false);
+  const runLinkClean = useCallback(async (text, { copy = false } = {}) => {
+    const run = ++linkRun.current;
+    setExpanding(false);
     setLinkIn(text);
-    if (!text.trim()) { setLinkRes(null); return null; }
+    if (!text.trim()) { setLinkRes(null); return; }
     const st = settingsRef.current;
-    const r = localizeTextResult(cleanText(text, { strict: st.strict }), langOf(st));
-    setLinkRes(r);
-    if (copy) {
-      Clipboard.setStringAsync(r.text);
-      toast(translator(langOf(st))('linkCopied'));
+    const tr = translator(langOf(st));
+    let r = cleanText(text, { strict: st.strict });
+    setLinkRes(localizeTextResult(r, langOf(st)));
+    if (hasShortLink(r) && st.expandShort && canExpand) {
+      setExpanding(true);
+      if (!copy) await new Promise((done) => setTimeout(done, 500)); // yazarken her harfte sorma
+      if (run !== linkRun.current) return;
+      r = await expandText(text, { strict: st.strict }, hop);
+      if (run !== linkRun.current) return;
+      setExpanding(false);
+      setLinkRes(localizeTextResult(r, langOf(st)));
     }
-    return r;
+    if (copy) {
+      await Clipboard.setStringAsync(r.text);
+      toast(tr(r.expandFailed ? 'expandFailed' : 'linkCopied'));
+    }
   }, [toast]);
 
   // Paylaş menüsünden gelenler (Instagram/X/Galeri → Paylaş → İzsiz).
@@ -266,6 +281,84 @@ function Main() {
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') handleIncoming(); });
     return () => sub.remove();
   }, [handleIncoming]);
+
+  // Android: panodaki link ve görseli kendiliğinden temizle. Arka plandaki uygulama panoyu okuyamadığı için
+  // bu, uygulama öne gelince (veya hızlı ayarlar kutucuğuna basılınca) bir kez çalışır.
+  const clipBusy = useRef(false);
+  const lastClip = useRef('');
+  const cleanClip = useCallback(async (quick) => {
+    if (clipBusy.current) return;
+    clipBusy.current = true;
+    const st = settingsRef.current;
+    const tr = translator(langOf(st));
+    let msg = tr('clipAlreadyClean');
+    try {
+      if (await Clipboard.hasImageAsync()) {
+        const img = await Clipboard.getImageAsync({ format: 'png' }); // piksellerden yeniden kodlanır, meta veri kalmaz
+        const key = img && `${img.data.length}:${img.data.slice(-64)}`;
+        if (key && key !== lastClip.current) {
+          await Clipboard.setImageAsync(img.data.replace(/^data:[^,]*,/, ''));
+          const now = await Clipboard.getImageAsync({ format: 'png' });
+          lastClip.current = now ? `${now.data.length}:${now.data.slice(-64)}` : key;
+          msg = tr('pastedCleaned');
+          if (!quick) toast(msg);
+        }
+      } else {
+        const text = await Clipboard.getStringAsync();
+        if (!text) msg = tr('clipboardEmpty');
+        else if (text.length <= 20000 && text !== lastClip.current) {
+          let r = cleanText(text, { strict: st.strict });
+          if (hasShortLink(r) && st.expandShort && canExpand) {
+            if (!quick) toast(tr('expanding'));
+            r = await expandText(text, { strict: st.strict }, hop);
+            // Beklerken başka bir şey kopyalandıysa veya uygulamadan çıkıldıysa panoya dokunma
+            if ((await Clipboard.getStringAsync()) !== text) { if (quick) BackHandler.exitApp(); return; }
+          }
+          lastClip.current = r.expandFailed ? '' : r.text; // açılamadıysa bir dahaki sefere yeniden dene
+          if (r.expandFailed) msg = tr('expandFailed');
+          if (r.text !== text) {
+            await Clipboard.setStringAsync(r.text);
+            if (!r.expandFailed) msg = tr('linkCopied');
+            linkRun.current++;
+            setExpanding(false);
+            setLinkIn(text);
+            setLinkRes(localizeTextResult(r, langOf(st)));
+            if (!quick) { setTab('links'); toast(msg); }
+          } else if (r.expandFailed && !quick) toast(msg);
+        }
+      }
+    } catch { msg = tr('copyFailed'); } finally { clipBusy.current = false; }
+    if (quick) {
+      ToastAndroid.show(msg, ToastAndroid.SHORT);
+      BackHandler.exitApp();
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    let quick = false;
+    let focused = false;
+    let timer = null;
+    const isClip = (url) => /^izsiz:\/\/\/?clip\b/.test(url || '');
+    // Pano ancak pencere odaklanınca okunabilir; kutucuğun adresi odaktan önce de sonra da gelebilir
+    const go = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        await loaded.current;
+        if (!focused) return;
+        const q = quick;
+        quick = false;
+        if (q || settingsRef.current.autoClip) cleanClip(q);
+      }, 120);
+    };
+    Linking.getInitialURL().then((u) => { if (isClip(u)) quick = true; focused = AppState.currentState === 'active'; go(); });
+    const subs = [
+      Linking.addEventListener('url', ({ url }) => { if (isClip(url)) { quick = true; go(); } }),
+      AppState.addEventListener('focus', () => { focused = true; go(); }),
+      AppState.addEventListener('blur', () => { focused = false; }),
+    ];
+    return () => { clearTimeout(timer); subs.forEach((x) => x.remove()); };
+  }, [cleanClip]);
 
   // ---------------------------------------------------------- eylemler
 
@@ -435,9 +528,11 @@ function Main() {
                       ? l.removed.map((k) => <Text key={k} style={s.tag}>{k}</Text>)
                       : <Text style={s.muted}>{t('noTracking')}</Text>}
                   </View>
-                  {l.warnings.map((w) => <Text key={w} style={s.warn}>{w}</Text>)}
+                  {!expanding && l.warnings.map((w) => <Text key={w} style={s.warn}>{w}</Text>)}
                 </View>
               ))}
+              {expanding && <Text style={s.muted}>{t('expanding')}</Text>}
+              {canExpand && !settings.expandShort && hasShortLink(linkRes) && <Text style={s.hint}>{t('expandHint')}</Text>}
               {linkRes && linkRes.invisibleRemoved > 0 && (
                 <Text style={s.warn}>{t('invisibleRemoved', linkRes.invisibleRemoved)}</Text>
               )}
@@ -452,6 +547,8 @@ function Main() {
         {tab === 'settings' && (
           <>
             <View style={s.card}>
+              {Platform.OS === 'android' && <Opt s={s} c={c} title={t('autoClip')} desc={t('autoClipDesc')} value={settings.autoClip} onChange={(v) => setSetting('autoClip', v)} />}
+              {canExpand && <Opt s={s} c={c} title={t('expandShort')} desc={t('expandShortDesc')} value={settings.expandShort} onChange={(v) => setSetting('expandShort', v)} />}
               <Opt s={s} c={c} title={t('randomName')} desc={t('randomNameDesc')} value={settings.randomName} onChange={(v) => setSetting('randomName', v)} />
               <Opt s={s} c={c} title={t('keepOrientation')} desc={t('keepOrientationDesc')} value={settings.keepOrientation} onChange={(v) => setSetting('keepOrientation', v)} />
               <Opt s={s} c={c} title={t('keepColor')} desc={t('keepColorDesc')} value={settings.keepColorProfile} onChange={(v) => setSetting('keepColorProfile', v)} />

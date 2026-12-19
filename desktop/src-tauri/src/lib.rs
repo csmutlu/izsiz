@@ -1,5 +1,6 @@
 // İzsiz masaüstü. Temizleme motoru (core/) arayüzde çalışır; burada yalnızca dosya, pano, tepsi ve
-// sağ tık menüsü gibi işletim sistemi işleri var. Uygulama hiçbir ağ bağlantısı kurmaz.
+// sağ tık menüsü gibi işletim sistemi işleri var. Uygulama ağa bağlanmaz; tek istisna, kullanıcı
+// "Kısa linkleri aç" ayarını açtıysa kısa linkin nereye gittiğini sormaktır (expand_hop).
 mod clip;
 mod contextmenu;
 
@@ -27,7 +28,7 @@ struct AppState {
 fn defaults() -> Map<String, Value> {
     let v = json!({
         "outDir": "", "randomName": true, "keepOrientation": true, "keepColorProfile": false,
-        "strict": false, "clipboardWatch": false, "lang": "auto", "nameV": 1
+        "strict": false, "clipboardWatch": false, "expandShort": false, "lang": "auto", "nameV": 1
     });
     v.as_object().cloned().unwrap_or_default()
 }
@@ -224,6 +225,49 @@ fn clip_has_non_text() -> bool {
     clip::has_non_text()
 }
 
+/// Pano izleme: yalnızca değişim sayacına bakar, yeni bir şey kopyalanınca arayüze haber verir.
+fn watch_clipboard(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last: Option<i64> = None;
+        let mut awake = clip::StayAwake::default();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let on = flag(&app.state::<AppState>().settings.lock().unwrap(), "clipboardWatch");
+            awake.set(on);
+            if !on {
+                last = None;
+                continue;
+            }
+            let now = clip::seq();
+            match last {
+                None => last = Some(now), // izleme açılmadan önce kopyalanana dokunma
+                Some(l) if l != now => {
+                    // Kopyalayan uygulama panoyu önce boşaltıp sonra doldurur; bitmesini bekle
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                    let now = clip::seq();
+                    last = Some(now);
+                    let _ = app.emit("clip-changed", now);
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
+/// Kopyalanan görselin baytları; görsel yoksa boş
+#[tauri::command]
+fn clip_watched_image() -> tauri::ipc::Response {
+    tauri::ipc::Response::new(clip::watched_image().map(|(b, _)| b).unwrap_or_default())
+}
+
+/// Temiz görseli panoya geri koyar; kullanıcı o arada başka bir şey kopyaladıysa null döner
+#[tauri::command]
+fn clip_replace_image(request: tauri::ipc::Request) -> Result<Option<i64>, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("bad body".into()) };
+    let seq: i64 = header(&request, "x-seq").parse().map_err(|_| "bad seq")?;
+    Ok(clip::put_image(data, &header(&request, "x-ext"), Some(seq)))
+}
+
 #[derive(Serialize)]
 struct Pasted {
     paths: Vec<String>,
@@ -271,6 +315,69 @@ fn clip_set_rgba(request: tauri::ipc::Request) -> Result<(), String> {
         return Err("bad size".into());
     }
     clip::set_rgba(w, h, data.clone())
+}
+
+// ------------------------------------------------------------ kısa linkler
+
+#[derive(Serialize)]
+struct Hop {
+    status: u16,
+    location: String,
+    body: String,
+}
+
+/// Kısa linkin nereye gittiğini sorar. Çerez, oturum veya kimlik gönderilmez ve saklanmaz; her istek yeni
+/// bir bağlantıdır. Yönlendirme izlenmez, yani asıl siteye bağlanılmaz. Ayar kapalıysa hiçbir şey yapmaz.
+#[tauri::command(async)]
+fn expand_hop(state: State<AppState>, url: String) -> Result<Hop, String> {
+    if !flag(&state.settings.lock().unwrap(), "expandShort") {
+        return Err("off".into());
+    }
+    fetch_hop(&url)
+}
+
+fn fetch_hop(url: &str) -> Result<Hop, String> {
+    if !url.starts_with("https://") {
+        return Err("bad url".into());
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .http_status_as_error(false)
+        .max_idle_connections(0)
+        .timeout_global(Some(std::time::Duration::from_secs(8)))
+        .user_agent("Mozilla/5.0")
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into();
+    let mut res = agent.get(url).header("Accept", "text/html").call().map_err(|e| e.to_string())?;
+    let status = res.status().as_u16();
+    let location = res.headers().get("location").map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default();
+    let mut body = String::new();
+    if status == 200 {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        let _ = res.body_mut().as_reader().take(512 * 1024).read_to_end(&mut buf);
+        body = String::from_utf8_lossy(&buf).into_owned();
+    }
+    Ok(Hop { status, location, body })
+}
+
+#[cfg(test)]
+mod tests {
+    // Gerçek ağ ister: IZSIZ_URL=... cargo test -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn hop() {
+        let r = super::fetch_hop(&std::env::var("IZSIZ_URL").unwrap()).unwrap();
+        println!("{} {} {}", r.status, r.location, r.body.len());
+    }
 }
 
 // ------------------------------------------------------------ sağ tık menüsü
@@ -345,6 +452,8 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
         .title(if tr { "İzsiz" } else { "Izsiz" })
         .inner_size(980.0, 720.0)
         .min_inner_size(720.0, 540.0)
+        // Pencere gizliyken de pano temizliği çalışsın
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .background_color(tauri::window::Color(0x0f, 0x17, 0x16, 0xff))
         // Uygulama içinde başka sayfaya gidilmez; haritalar yalnızca varsayılan tarayıcıda açılır
         .on_navigation(|url| {
@@ -367,8 +476,8 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
 }
 
 const TRAY: &[(&str, [&str; 4])] = &[
-    ("tr", ["İzsiz’i aç", "Panodaki linkleri otomatik temizle", "Çık", "İzsiz — pano izleniyor"]),
-    ("en", ["Open Izsiz", "Auto-clean copied links", "Quit", "Izsiz — watching clipboard"]),
+    ("tr", ["İzsiz’i aç", "Panoyu otomatik temizle", "Çık", "İzsiz — pano izleniyor"]),
+    ("en", ["Open Izsiz", "Auto-clean clipboard", "Quit", "Izsiz — watching clipboard"]),
 ];
 
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -457,11 +566,12 @@ pub fn run() {
             app.state::<AppState>().pending.lock().unwrap().extend(paths_from_args(&args));
             create_window(&handle)?;
             build_tray(&handle)?;
+            watch_clipboard(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             settings_get, settings_set, renderer_ready, expand, read_file, write_output,
-            clip_read_text, clip_write_text, clip_has_non_text, clip_paste, clip_copy_file, clip_set_rgba,
+            clip_read_text, clip_write_text, clip_has_non_text, clip_watched_image, clip_replace_image, clip_paste, clip_copy_file, clip_set_rgba, expand_hop,
             contextmenu_status, contextmenu_set, dev_log
         ])
         .build(tauri::generate_context!())

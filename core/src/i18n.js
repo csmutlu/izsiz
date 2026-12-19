@@ -144,6 +144,8 @@ const EN = {
   'Kullanılmayan artık nesneler': 'Unused leftover objects',
   'Görüntü sıfırdan yeniden çizildi (sıkı mod)': 'Image redrawn from scratch (strict mode)',
   'ürün adı / yönlendirme yolu': 'product name / referral path',
+  'paylaşan bilgisi (adres yolunda)': 'sharer info (in the path)',
+  'oturum kimliği': 'session ID',
 
   // uyarılar ve hatalar
   'Metin UTF-8 değil; içerik değiştirilmeden yeni dosyaya yazıldı.': 'The text is not UTF-8, so it was copied to the new file unchanged.',
@@ -156,6 +158,8 @@ const EN = {
   'Bozuk JPEG yapısı': 'Corrupt JPEG structure',
   'Bozuk JPEG segmenti': 'Corrupt JPEG segment',
   'Arşiv açılamadı (şifreli veya bozuk olabilir)': 'Could not open the archive (it may be encrypted or corrupt)',
+  'kısa link kodu': 'short link code',
+  'Kısa link açılamadı: link silinmiş olabilir, internet yoktur ya da site adresi vermedi. Linkteki kod duruyor.': 'Couldn’t open the short link: it may be deleted, you may be offline, or the site didn’t give the address. The code in the link is still there.',
   'Bozuk PNG parçası': 'Corrupt PNG chunk',
   'Bozuk WebP parçası': 'Corrupt WebP chunk',
   'Bozuk GIF yapısı': 'Corrupt GIF structure',

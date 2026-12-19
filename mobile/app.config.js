@@ -1,12 +1,14 @@
-// IZSIZ_OFFLINE=1 ile yapılan sürüm derlemelerinde internet izni tamamen kaldırılır.
+// IZSIZ_RELEASE=1: sürüm derlemesi; internet izni yalnızca "Kısa linkleri aç" ayarı için kalır.
+// IZSIZ_OFFLINE=1: internet izni tamamen kaldırılır, o ayar da görünmez.
 const offline = process.env.IZSIZ_OFFLINE === '1';
+const release = offline || process.env.IZSIZ_RELEASE === '1';
 
 module.exports = {
   expo: {
     name: 'İzsiz',
     slug: 'izsiz',
     scheme: 'izsiz',
-    version: '1.1.0',
+    version: '1.3.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'automatic',
@@ -18,16 +20,21 @@ module.exports = {
     },
     android: {
       package: 'app.izsiz.mobile',
+      versionCode: 5,
       adaptiveIcon: {
         backgroundColor: '#166c62',
         foregroundImage: './assets/android-icon-foreground.png',
         backgroundImage: './assets/android-icon-background.png',
         monochromeImage: './assets/android-icon-monochrome.png',
       },
-      blockedPermissions: offline ? ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'] : [],
+      blockedPermissions: [
+        ...(offline ? ['android.permission.INTERNET'] : []),
+        ...(release ? ['android.permission.ACCESS_NETWORK_STATE', 'android.permission.SYSTEM_ALERT_WINDOW'] : []),
+      ],
     },
     web: { favicon: './assets/favicon.png' },
     plugins: [
+      './plugins/withClipTile',
       [
         'expo-sharing',
         {

@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>İzsiz</title>
+<link rel="icon" href="48.png">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="48.png" width="24" height="24" alt="">
+    <h1 data-t="name"></h1>
+    <button id="open-tab" class="ghost" data-t="openTab"></button>
+  </header>
+
+  <section class="card">
+    <label class="title" for="link-in" data-t="linkTitle"></label>
+    <textarea id="link-in" rows="2" spellcheck="false" autocomplete="off" data-p="linkPlaceholder"></textarea>
+    <div id="link-result" hidden>
+      <output id="link-out" for="link-in"></output>
+      <div id="link-tags" class="tags"></div>
+      <button id="link-copy" class="primary" data-t="copy"></button>
+    </div>
+  </section>
+
+  <section class="card">
+    <button id="drop" class="drop">
+      <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 16.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5M12 4v11m0-11L8 8m4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <strong data-t="dropTitle"></strong>
+      <small id="drop-hint"></small>
+    </button>
+    <input id="pick" type="file" multiple hidden>
+    <ul id="files"></ul>
+  </section>
+
+  <section class="card">
+    <label class="opt"><span><span data-t="links"></span><small data-t="linksDesc"></small></span><input type="checkbox" id="links"></label>
+    <label class="opt"><span><span data-t="images"></span><small data-t="imagesDesc"></small></span><input type="checkbox" id="images"></label>
+  </section>
+
+  <p class="note" data-t="note"></p>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -400,12 +400,30 @@ function renderGroup(g) {
 const linkIn = $('#link-in');
 let lastCleaned = '';
 
-async function runLinkClean() {
+let linkRun = 0;
+let linkTimer = null;
+
+// Önce anında yerel temizlik; kısa link varsa ve ayar açıksa ardından asıl adres sorulur.
+async function runLinkClean(now = false) {
+  const run = ++linkRun;
+  clearTimeout(linkTimer);
   const text = linkIn.value;
+  if (!text.trim()) return showLinks(null);
+  const r = await api.cleanText(text);
+  if (run !== linkRun) return null;
+  showLinks(r);
+  if (!r.short) return r;
+  if (!settings.expandShort) { $('#link-details').append(el('div', 'note', t('expandHint'))); return r; }
+  if (!now) await new Promise((done) => { linkTimer = setTimeout(done, 500); });
+  $('#link-details').replaceChildren(el('div', 'muted', t('expanding')));
+  const full = await api.expandText(text);
+  return run === linkRun ? showLinks(full) : null;
+}
+
+function showLinks(r) {
   const details = $('#link-details');
   details.replaceChildren();
-  if (!text.trim()) { $('#link-out').textContent = ''; $('#copy-out').disabled = true; return null; }
-  const r = await api.cleanText(text);
+  if (!r) { $('#link-out').textContent = ''; $('#copy-out').disabled = true; return null; }
   lastCleaned = r.text;
   $('#link-out').textContent = r.text;
   $('#copy-out').disabled = false;
@@ -421,18 +439,18 @@ async function runLinkClean() {
   return r;
 }
 
-linkIn.addEventListener('input', runLinkClean);
+linkIn.addEventListener('input', () => runLinkClean());
 $('#copy-out').addEventListener('click', async () => {
   await api.writeClipboard(lastCleaned);
   toast(t('linkCopied'));
 });
 $('#paste-clean').addEventListener('click', async () => {
   linkIn.value = await api.readClipboard();
-  const r = await runLinkClean();
+  const r = await runLinkClean(true);
   if (r) {
     await api.writeClipboard(r.text);
     toast(t('cleanedCopied'));
-  } else {
+  } else if (!linkIn.value.trim()) {
     toast(t('clipboardEmpty'));
   }
 });
