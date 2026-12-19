@@ -1,6 +1,6 @@
 [package]
 name = "izsiz"
-version = "1.3.0"
+version = "1.4.0"
 description = "Removes metadata and personal data from files and tracking codes from links, offline."
 authors = ["csmutlu"]
 license = "MIT"

@@ -71,13 +71,13 @@ Android'de uygulama içinden seçilen fotoğrafların konumu sistem tarafından 
 **Masaüstü (Tauri)**
 - Küçük ve hızlı: yaklaşık 4 MB, anında açılır. İçine tarayıcı gömmek yerine sistemin kendi web görünümünü kullanır.
 - Dosya veya klasörleri sürükleyip bırak.
-- **Görsel yapıştırma ve kopyalama:** Kopyaladığın bir görseli veya dosyayı ⌘V / Ctrl+V (ya da Panodan yapıştır) ile temizle. Temiz görsel doğrudan panoya geri konur, sohbete yapıştırman yeterli. Temizlenen görsellerde ayrıca "Görseli kopyala" düğmesi var.
+- **Panodan yapıştır:** Düğmeye ya da ⌘V / Ctrl+V'ye bas; link mi, görsel mi, dosya mı kopyaladığını kendisi anlar. Temizi doğrudan panoya geri konur, istediğin yere yapıştırman yeterli. Kaydet'e basmadıkça diske dosya kaydedilmez. Temizlenen görsellerde ayrıca "Görseli kopyala" düğmesi var.
 - **Pano izleme:** Kopyaladığın her link anında temizlenir. macOS'ta kopyalanan görsellerin meta verisi de silinir; Finder'dan kopyalanan dosyalara dokunulmaz. Pencereyi kapatsan da tepside çalışmaya devam eder. macOS ilk seferde diğer uygulamalardan yapıştırma izni sorar.
 - **Sağ tık menüsü:** Ayarlar'dan açınca Finder'da (Hızlı Eylemler) ve Windows Gezgini'nde ("Diğer seçenekleri göster") "İzsiz ile temizle" çıkar.
 - **Sıkı mod:** JPG/PNG/WebP görüntüler ham piksellerden yeniden çizilir. Böylece kodlamaya gizlenmiş izler de gider.
 
 **Telefon**
-- Fotoğraf, video veya dosya seç ya da panodaki görseli yapıştır. Temizlenen görseli panoya kopyalayabilirsin.
+- Fotoğraf, video veya dosya seç ya da Panodan yapıştır'a dokun; link mi, görsel mi, dosya mı kopyaladığını kendisi anlar, temizini panoya geri koyar.
 - **Panoyu otomatik temizleme (Android):** Uygulamayı açınca kopyaladığın link ya da görsel temizlenir. Android arka planda panoyu okumaya izin vermez; bu yüzden hızlı ayarlara eklenen "Panoyu temizle" kutucuğu da var, tek dokunuşla temizler.
 - **Paylaş menüsü:** Instagram/X/TikTok'ta bir gönderiyi İzsiz'e paylaş, temiz link panoya kopyalanır. Galeriden bir fotoğraf paylaşırsan temiz kopyası çıkar.
 - Galeriye kaydet ya da temiz dosyayı paylaş.
@@ -85,8 +85,8 @@ Android'de uygulama içinden seçilen fotoğrafların konumu sistem tarafından 
 **Tarayıcı eklentisi (Chrome, Brave, Edge)**
 - Linkleri kopyalarken temizler: sitelerin "Linki kopyala" düğmeleri, seçili metin ve sağ tık → Bağlantı adresini kopyala.
 - Bir siteye yapıştırdığın görselin meta verisini, görsel siteye ulaşmadan siler.
-- Simgesine tıklayıp link ya da görsel yapıştırabilirsin, temizi panoya konur. Görsel, PDF ve diğer dosyaları sürüklemek için sekmede aç.
-- Yalnızca kopyalarken, yapıştırırken ya da sen açınca çalışır. İnternete bağlanmaz, tek istediği izin ayarları saklamak.
+- Simgesine tıklayıp Panodan yapıştır'a bas: kopyaladığın link, görsel ya da dosya temizlenir. Temiz link ve görsel panoya geri konur; tarayıcılar diğer dosyalarda buna izin vermediği için onları indirirsin. Görsel, PDF ve diğer dosyaları sürüklemek için sekmede aç.
+- Yalnızca kopyalarken, yapıştırırken ya da sen açınca çalışır. İnternete bağlanmaz, iki izin ister: ayarları saklamak ve Panodan yapıştır düğmesi için panoyu okumak. Panoyu yalnızca o düğmeye basınca okur.
 
 İki uygulama da Türkçe ve İngilizce. Varsayılan olarak sistem dilini kullanır, ayarlardan değiştirilebilir.
 

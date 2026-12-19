@@ -110,27 +110,36 @@ api.onDrop((e) => {
 $('#pick-files').addEventListener('click', async () => addPaths(await api.pickFiles()));
 $('#pick-folder').addEventListener('click', async () => addPaths(await api.pickFolder()));
 
-// Yapıştır: panodaki dosyalar ya da görsel. Görselin temiz hali kendiliğinden panoya geri konur.
-async function pasteInto(tab) {
+// Yapıştır: panoda link, görsel ya da dosya mı olduğunu kendisi anlar. Temizi kendiliğinden panoya geri konur, diske kaydedilmez.
+async function pasteAny() {
   const r = await api.paste();
-  if (!r.paths.length) { toast(t('pasteEmpty')); return; }
-  if (tab === 'inspect') inspectPaths(r.paths);
-  else { selectTab('files'); addPaths(r.paths, { autoCopy: r.image }); }
+  if (r.paths.length) {
+    if (currentTab === 'inspect') inspectPaths(r.paths);
+    else { selectTab('files'); addPaths(r.paths, { pasted: r }); }
+    return;
+  }
+  if (!r.text.trim()) { toast(t('pasteEmpty')); return; }
+  selectTab('links');
+  linkIn.value = r.text;
+  const c = await runLinkClean(true);
+  if (!c) return;
+  if (c.text === r.text) { toast(t('alreadyClean')); return; }
+  if ((await api.clipSeq()) !== r.seq) return; // kısa link açılırken başka bir şey kopyalandı
+  await api.writeClipboard(c.text);
+  toast(t('cleanedCopied'));
 }
-$('#paste-files').addEventListener('click', () => pasteInto('files'));
-$('#paste-inspect').addEventListener('click', () => pasteInto('inspect'));
+document.querySelectorAll('.paste-any').forEach((b) => b.addEventListener('click', pasteAny));
 document.addEventListener('keydown', (e) => {
   if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'v' || e.shiftKey || e.altKey) return;
   if (e.target.closest('input, textarea, select, [contenteditable]')) return; // metin kutusunda normal yapıştırma
-  if (currentTab !== 'files' && currentTab !== 'inspect') return;
+  if (currentTab === 'settings') return;
   e.preventDefault();
-  pasteInto(currentTab);
+  pasteAny();
 });
 
-async function copyOutput(item, { quiet = false } = {}) {
+async function copyOutput(item) {
   const kind = await api.copyFile(item.outPath);
-  if (kind && !quiet) toast(t(kind === 'image' ? 'imageCopied' : 'fileCopied'));
-  return kind;
+  toast(t(kind === 'image' ? 'imageCopied' : 'fileCopied'));
 }
 $('#clear-list').addEventListener('click', () => {
   items.length = 0;
@@ -140,18 +149,28 @@ $('#clear-list').addEventListener('click', () => {
 api.onExternalPaths((paths) => { selectTab('files'); addPaths(paths); });
 
 let queue = Promise.resolve();
-async function addPaths(paths, { autoCopy = false } = {}) {
+async function addPaths(paths, { pasted = null } = {}) {
   if (!paths || !paths.length) return;
   const files = await api.expand(paths);
   if (!files.length) { toast(t('noSupported')); return; }
-  for (const f of files) {
-    const item = { ...f, status: 'wait', autoCopy };
+  const batch = files.map((f) => ({ ...f, status: 'wait', pasted: !!pasted }));
+  for (const item of batch) {
     items.push(item);
     item.node = renderItem(item);
     $('#list').append(item.node);
     queue = queue.then(() => processItem(item));
   }
+  if (pasted) queue = queue.then(() => copyBatch(batch, pasted)).catch(() => toast(t('copyFailed')));
   updateSummary();
+}
+
+// Görsel kopyalandıysa görsel, dosya kopyalandıysa dosya olarak panoya döner
+async function copyBatch(batch, { image, seq }) {
+  const ok = batch.filter((i) => i.status === 'ok');
+  if (!ok.length || (await api.clipSeq()) !== seq) return; // o arada başka bir şey kopyalandıysa dokunma
+  if (image) await api.copyFile(ok[0].outPath);
+  else await api.copyFiles(ok.map((i) => i.outPath));
+  toast(image ? t('pastedCleaned') : t('pastedFiles', ok.length));
 }
 
 async function reencode(data, type) {
@@ -168,17 +187,16 @@ async function processItem(item) {
   item.status = 'busy';
   updateItem(item);
   try {
-    const r = await api.clean(item.path);
+    const r = await api.clean(item.path, { pasted: item.pasted });
     Object.assign(item, r);
     if (r.ok && r.needsReencode) {
       const data = await reencode(r.data, r.type);
-      const saved = await api.save(item.path, data);
+      const saved = await api.save(item.path, data, { pasted: item.pasted });
       item.outPath = saved.outPath;
       item.removed = [...r.removed, t('redrawn')];
       delete item.data;
     }
     item.status = r.ok ? 'ok' : r.type ? 'err' : 'skip';
-    if (item.status === 'ok' && item.autoCopy && (await copyOutput(item, { quiet: true })) === 'image') toast(t('pastedCleaned'));
   } catch (e) {
     item.status = 'err';
     item.error = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -239,14 +257,19 @@ function updateItem(item) {
   body.append(left, right);
   if (item.warnings && item.warnings.length) body.append(el('div', 'warns', item.warnings.join(' ')));
   const actions = el('div', 'actions');
-  const show = el('button', 'btn small', t('showInFolder'));
-  show.addEventListener('click', (e) => { e.stopPropagation(); api.show(item.outPath); });
+  const unsaved = item.pasted && !item.savedPath;
+  const show = el('button', 'btn small', t(unsaved ? 'saveFile' : 'showInFolder'));
+  show.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!unsaved) { api.show(item.savedPath || item.outPath); return; }
+    try { item.savedPath = await api.saveClean(item.outPath); } catch { toast(t('saveFailed')); return; }
+    toast(t('fileSaved'));
+    updateItem(item);
+  });
   const isImage = ['jpeg', 'png', 'webp', 'gif', 'heif'].includes(item.type);
-  if (isImage || settings.platform === 'darwin') {
-    const copy = el('button', 'btn small primary', t(isImage ? 'copyImage' : 'copyFile'));
-    copy.addEventListener('click', (e) => { e.stopPropagation(); copyOutput(item); });
-    actions.append(copy);
-  }
+  const copy = el('button', 'btn small primary', t(isImage ? 'copyImage' : 'copyFile'));
+  copy.addEventListener('click', (e) => { e.stopPropagation(); copyOutput(item); });
+  actions.append(copy);
   actions.append(show);
   body.append(actions);
 }
@@ -444,15 +467,11 @@ $('#copy-out').addEventListener('click', async () => {
   await api.writeClipboard(lastCleaned);
   toast(t('linkCopied'));
 });
-$('#paste-clean').addEventListener('click', async () => {
-  linkIn.value = await api.readClipboard();
-  const r = await runLinkClean(true);
-  if (r) {
-    await api.writeClipboard(r.text);
-    toast(t('cleanedCopied'));
-  } else if (!linkIn.value.trim()) {
-    toast(t('clipboardEmpty'));
-  }
+// Metin kutusuna görsel veya dosya yapıştırılırsa
+linkIn.addEventListener('paste', (e) => {
+  if (e.clipboardData.getData('text/plain')) return;
+  e.preventDefault();
+  pasteAny();
 });
 
 api.onClipboardCleaned((it) => {

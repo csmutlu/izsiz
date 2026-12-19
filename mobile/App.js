@@ -17,10 +17,12 @@ import {
 } from '../core/src/index.js';
 import { STRINGS, systemLanguage } from './strings.js';
 import { canExpand, hop } from './modules/link-hop';
+import { clipFiles, clipIsOurs, putFiles } from './modules/clip-files';
 
 const BADGE = { jpeg: 'JPG', png: 'PNG', webp: 'WEBP', gif: 'GIF', svg: 'SVG', heif: 'HEIC', pdf: 'PDF', ooxml: 'OFFICE', odf: 'ODF', zip: 'ZIP', mp4: 'VIDEO', mp3: 'MP3', text: 'TXT' };
 const MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heif: 'image/heic', pdf: 'application/pdf', mp4: 'video/mp4', mp3: 'audio/mpeg', svg: 'image/svg+xml', text: 'text/plain', zip: 'application/zip' };
 const REENCODE = { jpeg: SaveFormat.JPEG, png: SaveFormat.PNG, webp: SaveFormat.WEBP, heif: SaveFormat.JPEG };
+const IMAGES = new Set(['jpeg', 'png', 'webp', 'gif', 'heif']);
 const MAX_SIZE = 400 * 1024 * 1024;
 
 const outDir = () => {
@@ -100,6 +102,17 @@ async function copyImageFile(uri) {
   }
 }
 
+// Temizlenenleri panoya koy: görsel, PDF, video… Olmazsa (iOS) tek görsel görüntü olarak konur.
+async function copyResults(results) {
+  // HEIC'i çoğu sohbet uygulaması yapıştıramaz, o yüzden görüntü olarak konur
+  if (!results.some((r) => r.type === 'heif')) {
+    try {
+      if (await putFiles(results.map((r) => r.outUri), results.map((r) => MIME[r.type] || 'application/octet-stream'))) return true;
+    } catch { /* aşağıdaki yolu dene */ }
+  }
+  return results.length === 1 && IMAGES.has(results[0].type) && copyImageFile(results[0].outUri);
+}
+
 // ------------------------------------------------------------ inceleme
 
 async function inspectAsset(asset, lang) {
@@ -145,6 +158,7 @@ function Main() {
   const loaded = useRef(null);
   const ready = useRef(false);
   const queue = useRef(Promise.resolve());
+  const onClip = useRef([]); // panodaki temiz dosyalar; liste temizlense de silinmez
   const lang = langOf(settings);
   const t = translator(lang);
 
@@ -196,17 +210,26 @@ function Main() {
     setTab('files');
     const fresh = assets.map((a, i) => ({ id: `${Date.now()}-${i}-${Math.random()}`, name: a.name, size: a.size, status: 'wait', asset: a }));
     setItems((list) => [...fresh, ...list]);
+    const cleaned = [];
     for (const it of fresh) {
       queue.current = queue.current.then(async () => {
         updateItem(it.id, { status: 'busy' });
         try {
           const r = await processAsset(it.asset, settingsRef.current);
           updateItem(it.id, { ...r, status: r.ok ? 'ok' : r.type ? 'err' : 'skip' });
-          // Panodan yapıştırılan görselin temiz hali panoya geri konur
-          if (r.ok && it.asset.pasted && (await copyImageFile(r.outUri))) toast(translator(langOf(settingsRef.current))('pastedCleaned'));
+          if (r.ok) cleaned.push(r);
         } catch (e) {
           updateItem(it.id, { status: 'err', error: String((e && e.message) || e) });
         }
+      });
+    }
+    // Panodan yapıştırılanların temizi panoya geri konur
+    if (assets[0].pasted) {
+      queue.current = queue.current.then(async () => {
+        if (!cleaned.length) return;
+        const ok = await copyResults(cleaned);
+        if (ok) onClip.current = cleaned.map((r) => r.outUri);
+        toast(translator(langOf(settingsRef.current))(ok ? 'pastedCleaned' : 'copyFailed'));
       });
     }
   }, [toast]);
@@ -251,8 +274,8 @@ function Main() {
       setLinkRes(localizeTextResult(r, langOf(st)));
     }
     if (copy) {
-      await Clipboard.setStringAsync(r.text);
-      toast(tr(r.expandFailed ? 'expandFailed' : 'linkCopied'));
+      if (r.text !== text) await Clipboard.setStringAsync(r.text);
+      toast(tr(r.expandFailed ? 'expandFailed' : r.text !== text ? 'linkCopied' : 'clipAlreadyClean'));
     }
   }, [toast]);
 
@@ -293,7 +316,25 @@ function Main() {
     const tr = translator(langOf(st));
     let msg = tr('clipAlreadyClean');
     try {
-      if (await Clipboard.hasImageAsync()) {
+      const files = (await clipIsOurs()) ? null : await clipFiles();
+      if (!files) {
+        // panodaki dosyayı biz koyduk, zaten temiz
+      } else if (files.length) {
+        const key = files.map((f) => `${f.name}:${f.size}`).join('|');
+        const assets = files.map((f) => ({ uri: f.uri, name: f.name, size: f.size, pasted: true }));
+        if (!quick) {
+          // İncele açıksa orijinal panoda kalsın ki yapıştırılıp incelenebilsin
+          if (key !== lastClip.current && settingsRef.current.lastTab !== 'inspect') { lastClip.current = key; addAssets(assets); }
+        } else {
+          const ok = [];
+          for (const a of assets) {
+            const r = await processAsset(a, st);
+            if (r.ok) ok.push(r);
+            new File(a.uri).delete();
+          }
+          msg = tr(ok.length && (await copyResults(ok)) ? 'pastedCleaned' : 'copyFailed');
+        }
+      } else if (await Clipboard.hasImageAsync()) {
         const img = await Clipboard.getImageAsync({ format: 'png' }); // piksellerden yeniden kodlanır, meta veri kalmaz
         const key = img && `${img.data.length}:${img.data.slice(-64)}`;
         if (key && key !== lastClip.current) {
@@ -332,7 +373,7 @@ function Main() {
       ToastAndroid.show(msg, ToastAndroid.SHORT);
       BackHandler.exitApp();
     }
-  }, [toast]);
+  }, [toast, addAssets]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
@@ -380,9 +421,22 @@ function Main() {
     target(r.assets.map((a) => ({ uri: a.uri, name: a.name, size: a.size })));
   };
 
-  const pasteImage = async (target = addAssets) => {
+  // Panoda link, görsel ya da dosya mı olduğunu kendisi anlar
+  const pasteAny = async (target = addAssets) => {
     try {
-      if (!(await Clipboard.hasImageAsync())) { toast(t('pasteEmpty')); return; }
+      // Android: kopyalanan dosyanın kendisi okunur, meta verisi de görülür
+      const files = await clipFiles();
+      if (files.length) {
+        target(files.map((f) => ({ uri: f.uri, name: f.name, size: f.size, pasted: true })));
+        return;
+      }
+      if (!(await Clipboard.hasImageAsync())) {
+        const text = await Clipboard.getStringAsync();
+        if (!text.trim()) { toast(t('pasteEmpty')); return; }
+        setTab('links');
+        runLinkClean(text, { copy: true });
+        return;
+      }
       const img = await Clipboard.getImageAsync({ format: 'png' });
       if (!img) { toast(t('pasteEmpty')); return; }
       const f = uniqueFile(outDir(), `${lang === 'tr' ? 'pano' : 'clipboard'}-${Date.now()}.png`);
@@ -395,8 +449,7 @@ function Main() {
   };
 
   const copyItem = async (it) => {
-    if (await copyImageFile(it.outUri)) toast(t('imageCopied'));
-    else toast(t('copyFailed'));
+    if (await copyResults([it])) { onClip.current = [it.outUri]; toast(t('copied')); } else toast(t('copyFailed'));
   };
 
   const shareItem = async (it) => {
@@ -416,13 +469,7 @@ function Main() {
 
   const clearList = () => {
     setItems([]);
-    try { const d = new Directory(Paths.cache, 'izsiz'); if (d.exists) d.delete(); } catch { /* yoksay */ }
-  };
-
-  const pasteAndClean = async () => {
-    const text = await Clipboard.getStringAsync();
-    if (!text) { toast(t('clipboardEmpty')); return; }
-    runLinkClean(text, { copy: true });
+    try { for (const f of outDir().list()) if (!onClip.current.includes(f.uri)) f.delete(); } catch { /* yoksay */ }
   };
 
   // ---------------------------------------------------------- görünüm
@@ -451,9 +498,9 @@ function Main() {
               <Text style={s.h}>{t('whatTitle')}</Text>
               <Text style={s.muted}>{t('whatDesc')}</Text>
               <View style={s.row}>
-                <Btn s={s} primary label={t('pickPhotos')} onPress={() => pickPhotos()} />
+                <Btn s={s} primary label={t('pasteBtn')} onPress={() => pasteAny()} />
+                <Btn s={s} label={t('pickPhotos')} onPress={() => pickPhotos()} />
                 <Btn s={s} label={t('pickFiles')} onPress={() => pickFiles()} />
-                <Btn s={s} label={t('pasteBtn')} onPress={() => pasteImage()} />
               </View>
               <Text style={s.hint}>{t('shareTip')}</Text>
             </View>
@@ -474,9 +521,9 @@ function Main() {
               <Text style={s.h}>{t('inspectTitle')}</Text>
               <Text style={s.muted}>{t('inspectDesc')}</Text>
               <View style={s.row}>
-                <Btn s={s} primary label={t('pickPhotos')} onPress={() => pickPhotos(inspectAssets)} />
+                <Btn s={s} primary label={t('pasteBtn')} onPress={() => pasteAny(inspectAssets)} />
+                <Btn s={s} label={t('pickPhotos')} onPress={() => pickPhotos(inspectAssets)} />
                 <Btn s={s} label={t('pickFiles')} onPress={() => pickFiles(inspectAssets)} />
-                <Btn s={s} label={t('pasteBtn')} onPress={() => pasteImage(inspectAssets)} />
               </View>
               {Platform.OS === 'android' && <Text style={s.hint}>{t('inspectAndroidNote')}</Text>}
             </View>
@@ -503,7 +550,7 @@ function Main() {
             <View style={s.card}>
               <View style={s.rowBetween}>
                 <Text style={s.h}>{t('linkOrText')}</Text>
-                <Btn s={s} small primary label={t('pasteClean')} onPress={pasteAndClean} />
+                <Btn s={s} small primary label={t('pasteBtn')} onPress={() => pasteAny()} />
               </View>
               <TextInput
                 style={s.input}
@@ -643,7 +690,7 @@ function FileItem({ it, s, c, t, onShare, onGallery, onCopy, onInspect }) {
           )}
           <View style={s.row}>
             <Btn s={s} small primary label={t('shareSave')} onPress={() => onShare(it)} />
-            {isImage && <Btn s={s} small label={t('copyImage')} onPress={() => onCopy(it)} />}
+            {(isImage || Platform.OS === 'android') && <Btn s={s} small label={t('copy')} onPress={() => onCopy(it)} />}
             {isMedia && <Btn s={s} small label={t('saveGallery')} onPress={() => onGallery(it)} />}
             <Btn s={s} small label={open ? t('hide') : t('details')} onPress={() => setOpen(!open)} />
             <Btn s={s} small label={t('inspectOriginal')} onPress={onInspect} />

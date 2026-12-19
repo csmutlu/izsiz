@@ -166,6 +166,22 @@ fn paste_dir() -> PathBuf {
     std::env::temp_dir().join("izsiz-pano")
 }
 
+/// Yapıştırılanların temiz kopyaları: kullanıcı "Kaydet" demedikçe yalnızca burada ve panoda durur
+fn clean_dir() -> PathBuf {
+    std::env::temp_dir().join("izsiz-temiz")
+}
+
+/// Bir günden eski temiz kopyaları siler. Daha yenileri hâlâ panoda olabilir.
+fn purge_clean_dir() {
+    let Ok(rd) = std::fs::read_dir(clean_dir()) else { return };
+    for e in rd.flatten() {
+        let age = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|a| a.as_secs() > 24 * 3600) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 fn unique_path(p: PathBuf) -> PathBuf {
     if !p.exists() {
         return p;
@@ -185,19 +201,41 @@ fn header(req: &tauri::ipc::Request, key: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Temiz dosyayı yeni dosya olarak yazar: seçilen klasöre, yoksa orijinalin yanına
-/// (panodan yapıştırılanlar İndirilenler'e). Orijinalin tarihleri ve etiketleri taşınmaz.
+fn chosen_dir(state: &State<AppState>) -> Option<PathBuf> {
+    let s = state.settings.lock().unwrap();
+    let dir = PathBuf::from(s.get("outDir").and_then(|v| v.as_str()).unwrap_or(""));
+    dir.is_dir().then_some(dir)
+}
+
+/// Yapıştırılan bir dosyanın temiz kopyasını kalıcı yere koyar: seçilen klasör, yoksa İndirilenler
 #[tauri::command]
-fn write_output(app: AppHandle, state: State<AppState>, request: tauri::ipc::Request) -> Result<String, String> {
+fn save_clean(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
+    let src = PathBuf::from(path);
+    if src.parent() != Some(clean_dir().as_path()) {
+        return Err("bad path".into());
+    }
+    let dir = match chosen_dir(&state) {
+        Some(d) => d,
+        None => app.path().download_dir().map_err(|e| e.to_string())?,
+    };
+    let target = unique_path(dir.join(src.file_name().ok_or("bad name")?));
+    std::fs::copy(&src, &target).map_err(|e| e.to_string())?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// Temiz dosyayı yeni dosya olarak yazar: seçilen klasöre, yoksa orijinalin yanına
+/// (panodan yapıştırılanlar geçici klasöre). Orijinalin tarihleri ve etiketleri taşınmaz.
+#[tauri::command]
+fn write_output(state: State<AppState>, request: tauri::ipc::Request) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("bad body".into()) };
     let src = PathBuf::from(header(&request, "x-src"));
     let name = header(&request, "x-name");
     let name = Path::new(&name).file_name().ok_or("bad name")?.to_owned();
-    let out_dir = state.settings.lock().unwrap().get("outDir").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let dir = if !out_dir.is_empty() && Path::new(&out_dir).is_dir() {
-        PathBuf::from(out_dir)
-    } else if src.parent() == Some(paste_dir().as_path()) {
-        app.path().download_dir().map_err(|e| e.to_string())?
+    let dir = if header(&request, "x-pasted") == "1" {
+        std::fs::create_dir_all(clean_dir()).map_err(|e| e.to_string())?;
+        clean_dir()
+    } else if let Some(d) = chosen_dir(&state) {
+        d
     } else {
         src.parent().map(Path::to_path_buf).ok_or("bad path")?
     };
@@ -272,22 +310,33 @@ fn clip_replace_image(request: tauri::ipc::Request) -> Result<Option<i64>, Strin
 struct Pasted {
     paths: Vec<String>,
     image: bool,
+    text: String,
+    seq: i64,
 }
 
-/// Panodaki dosyalar (Finder/Gezgin'de "Kopyala") veya görsel (ekran görüntüsü, tarayıcıdan kopyalanan resim)
+/// Panoda ne varsa: dosyalar (Finder/Gezgin'de "Kopyala"), görsel (ekran görüntüsü, tarayıcıdan kopyalanan resim) veya metin
 #[tauri::command]
 fn clip_paste(state: State<AppState>) -> Result<Pasted, String> {
+    let seq = clip::seq();
     let files = clip::file_paths();
     if !files.is_empty() {
-        return Ok(Pasted { paths: files.iter().map(|p| p.to_string_lossy().into_owned()).collect(), image: false });
+        return Ok(Pasted { paths: files.iter().map(|p| p.to_string_lossy().into_owned()).collect(), image: false, text: String::new(), seq });
     }
-    let Some((data, ext)) = clip::image() else { return Ok(Pasted { paths: vec![], image: false }) };
+    // Excel gibi uygulamalar metnin yanına resmini de koyar: metin esas alınır. Yalnız bir adres varsa o, görselin kaynağıdır.
+    let text = clip::read_text();
+    let found = if text.trim().is_empty() || is_single_url(&text) { clip::image() } else { None };
+    let Some((data, ext)) = found else { return Ok(Pasted { paths: vec![], image: false, text, seq }) };
     let dir = paste_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let base = if lang_of(&state.settings.lock().unwrap()) == "tr" { "pano" } else { "clipboard" };
     let p = unique_path(dir.join(format!("{base}.{ext}")));
     std::fs::write(&p, data).map_err(|e| e.to_string())?;
-    Ok(Pasted { paths: vec![p.to_string_lossy().into_owned()], image: true })
+    Ok(Pasted { paths: vec![p.to_string_lossy().into_owned()], image: true, text: String::new(), seq })
+}
+
+fn is_single_url(s: &str) -> bool {
+    let s = s.trim();
+    (s.starts_with("https://") || s.starts_with("http://")) && !s.contains(char::is_whitespace)
 }
 
 /// Temiz dosyayı panoya koyar. "image" / "file" ya da arayüzün görseli çözüp göndermesi gerekiyorsa "rgba".
@@ -304,6 +353,16 @@ fn clip_copy_file(path: String, image: bool) -> Result<String, String> {
     }
     clip::set_files(&[p])?;
     Ok("file".into())
+}
+
+#[tauri::command]
+fn clip_copy_files(paths: Vec<String>) -> Result<(), String> {
+    clip::set_files(&paths.iter().map(PathBuf::from).collect::<Vec<_>>())
+}
+
+#[tauri::command]
+fn clip_seq() -> i64 {
+    clip::seq()
 }
 
 #[tauri::command]
@@ -562,6 +621,7 @@ pub fn run() {
             let handle = app.handle().clone();
             *app.state::<AppState>().settings.lock().unwrap() = load_settings(&handle);
             let _ = std::fs::remove_dir_all(paste_dir()); // önceki oturumdan kalan yapıştırmalar
+            purge_clean_dir();
             let args: Vec<String> = std::env::args().collect();
             app.state::<AppState>().pending.lock().unwrap().extend(paths_from_args(&args));
             create_window(&handle)?;
@@ -571,7 +631,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             settings_get, settings_set, renderer_ready, expand, read_file, write_output,
-            clip_read_text, clip_write_text, clip_has_non_text, clip_watched_image, clip_replace_image, clip_paste, clip_copy_file, clip_set_rgba, expand_hop,
+            clip_read_text, clip_write_text, clip_has_non_text, clip_watched_image, clip_replace_image, clip_paste, clip_copy_file, clip_copy_files, clip_seq, save_clean, clip_set_rgba, expand_hop,
             contextmenu_status, contextmenu_set, dev_log
         ])
         .build(tauri::generate_context!())

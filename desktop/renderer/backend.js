@@ -41,28 +41,29 @@ async function readBytes(path) {
   }
 }
 
-function writeOutput(srcPath, data) {
+// pasted: yapıştırılan dosyanın temizi diske kaydedilmez, panoda kullanılmak üzere geçici klasörde durur
+function writeOutput(srcPath, data, pasted) {
   const name = cleanName(basename(srcPath), { random: settings.randomName, suffix: CLEAN_SUFFIX[lang()] });
   return invoke('write_output', data, {
-    headers: { 'x-src': encodeURIComponent(srcPath), 'x-name': encodeURIComponent(name) },
+    headers: { 'x-src': encodeURIComponent(srcPath), 'x-name': encodeURIComponent(name), 'x-pasted': pasted ? '1' : '0' },
   });
 }
 
-async function clean(path) {
+async function clean(path, { pasted = false } = {}) {
   let bytes;
   try { bytes = await readBytes(path); } catch (e) { if (e instanceof TooBig) return { ok: false, error: msg().tooBig }; throw e; }
   const r = localizeResult(await cleanFile(bytes, basename(path), settings), lang());
   if (!r.ok) return r;
   if (settings.strict && REENCODABLE.has(r.type)) return { ...r, needsReencode: true }; // arayüzde yeniden çizilir
-  const outPath = await writeOutput(path, r.data);
+  const outPath = await writeOutput(path, r.data, pasted);
   return { ...r, data: undefined, outPath };
 }
 
-async function save(srcPath, data) {
+async function save(srcPath, data, { pasted = false } = {}) {
   // Yeniden çizilen görüntüye tarayıcının eklediği profil vb. de kalmasın
   const bytes = new Uint8Array(data);
   const r = await cleanFile(bytes, basename(srcPath), { ...settings, keepOrientation: false });
-  return { outPath: await writeOutput(srcPath, r.ok ? r.data : bytes) };
+  return { outPath: await writeOutput(srcPath, r.ok ? r.data : bytes, pasted) };
 }
 
 async function inspect(path) {
@@ -108,6 +109,11 @@ async function copyFile(path) {
   }
   lastClip = await invoke('clip_read_text');
   return kind;
+}
+
+async function copyFiles(paths) {
+  await invoke('clip_copy_files', { paths });
+  lastClip = await invoke('clip_read_text');
 }
 
 // Pano izleme: kopyalanan linklerdeki takip kodları ve görsellerdeki meta veriler anında silinir.
@@ -215,10 +221,12 @@ window.izsiz = {
     return { ...localizeTextResult(r, lang()), short: hasShortLink(r) };
   },
   expandText: async (text) => localizeTextResult(await cleanAny(text), lang()),
-  readClipboard: () => invoke('clip_read_text'),
   writeClipboard,
   paste: () => invoke('clip_paste'),
   copyFile,
+  copyFiles,
+  clipSeq: () => invoke('clip_seq'),
+  saveClean: (path) => invoke('save_clean', { path }),
   ready: () => invoke('renderer_ready'),
   contextMenuStatus: () => invoke('contextmenu_status'),
   setContextMenu: (on) => invoke('contextmenu_set', { on }),

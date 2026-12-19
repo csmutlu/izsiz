@@ -8,7 +8,7 @@ module.exports = {
     name: 'İzsiz',
     slug: 'izsiz',
     scheme: 'izsiz',
-    version: '1.3.0',
+    version: '1.4.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'automatic',
@@ -20,7 +20,7 @@ module.exports = {
     },
     android: {
       package: 'app.izsiz.mobile',
-      versionCode: 5,
+      versionCode: 6,
       adaptiveIcon: {
         backgroundColor: '#166c62',
         foregroundImage: './assets/android-icon-foreground.png',

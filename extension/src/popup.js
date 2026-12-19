@@ -124,6 +124,7 @@ async function addFile(file, pasted) {
   actions.append(save);
   info.append(actions);
   if (pasted && COPYABLE.has(r.type)) copyImage(blob);
+  else if (pasted) info.append(el('small', '', t('noFileCopy')));
 }
 async function addFiles(files, pasted = false) {
   for (const f of [...files]) await addFile(f, pasted);
@@ -132,9 +133,23 @@ async function addFiles(files, pasted = false) {
 $('drop').onclick = () => (inTab ? $('pick').click() : openTab());
 $('pick').onchange = () => { addFiles($('pick').files).finally(() => { $('pick').value = ''; }); };
 
+// Düğme gerçek bir yapıştırma başlatır; gerisi ⌘V ile aynı yoldan (aşağıdaki olay) yürür.
+// Pano yalnızca düğmeye basılınca okunur.
+let pasted = false;
+$('paste').onclick = () => {
+  pasted = false;
+  $('link-in').focus();
+  $('link-in').select();
+  document.execCommand('paste');
+  if (!pasted) toast(t('pasteEmpty'));
+};
+
 addEventListener('paste', (e) => {
+  pasted = e.clipboardData.files.length > 0 || !!e.clipboardData.getData('text/plain').trim();
   const files = e.clipboardData.files;
-  if (files.length) { e.preventDefault(); addFiles(files, files.length === 1); return; }
+  // Excel gibi uygulamalar metnin yanına resmini de koyar: metin esas alınır
+  const beside = files.length === 1 && files[0].name === 'image.png' && e.clipboardData.getData('text/plain').trim();
+  if (files.length && !(beside && !/^https?:\/\/\S+$/.test(beside))) { e.preventDefault(); addFiles(files, files.length === 1); return; }
   if (e.target === $('link-in')) return;
   const text = e.clipboardData.getData('text/plain');
   if (!text) return;

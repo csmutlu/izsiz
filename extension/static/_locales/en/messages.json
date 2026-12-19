@@ -8,6 +8,8 @@
   "note": {"message": "Nothing leaves your browser."},
   "lang": {"message": "en"},
   "openTab": {"message": "Open in tab"},
+  "paste": {"message": "Paste from clipboard"},
+  "pasteEmpty": {"message": "Nothing to clean on the clipboard"},
   "linkTitle": {"message": "Clean a link"},
   "linkPlaceholder": {"message": "Paste a link here"},
   "copy": {"message": "Copy"},
@@ -23,5 +25,6 @@
   "nothingFound": {"message": "Clean. No personal data was found in it."},
   "download": {"message": "Download clean copy"},
   "imageCopied": {"message": "Clean image copied"},
+  "noFileCopy": {"message": "Browsers don’t allow copying this kind of file. Download the clean copy or use the Izsiz app."},
   "tooBig": {"message": "The file is larger than 500 MB."}
 }

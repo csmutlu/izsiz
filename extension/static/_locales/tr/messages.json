@@ -8,6 +8,8 @@
   "note": {"message": "Hiçbir veri tarayıcından çıkmaz."},
   "lang": {"message": "tr"},
   "openTab": {"message": "Sekmede aç"},
+  "paste": {"message": "Panodan yapıştır"},
+  "pasteEmpty": {"message": "Panoda temizlenecek bir şey yok"},
   "linkTitle": {"message": "Link temizle"},
   "linkPlaceholder": {"message": "Linki buraya yapıştır"},
   "copy": {"message": "Kopyala"},
@@ -23,5 +25,6 @@
   "nothingFound": {"message": "Temiz. İçinde kişisel bilgi bulunamadı."},
   "download": {"message": "Temizini indir"},
   "imageCopied": {"message": "Temiz görsel kopyalandı"},
+  "noFileCopy": {"message": "Tarayıcılar bu tür dosyayı panoya koymaya izin vermiyor. Temizini indir ya da İzsiz uygulamasını kullan."},
   "tooBig": {"message": "Dosya 500 MB’den büyük."}
 }

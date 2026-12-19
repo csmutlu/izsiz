@@ -25,6 +25,7 @@ button { font: inherit; font-weight: 600; color: inherit; cursor: pointer; borde
 button:hover { border-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#paste { padding: 10px 12px; border-radius: 10px; }
 .ghost { background: none; font-weight: 500; font-size: 12px; padding: 4px 8px; }
 .tab #open-tab { display: none; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; color: var(--muted); font-size: 12px; }

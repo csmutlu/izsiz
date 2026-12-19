@@ -73,13 +73,13 @@ On Android, photos picked inside an app come through with the location already s
 **Desktop (Tauri)**
 - Small and quick: about 4 MB, opens instantly. It uses the system's own web view instead of bundling a browser.
 - Drag and drop files or whole folders.
-- **Paste and copy images:** press ⌘V / Ctrl+V (or Paste) to clean a copied image or file. The clean image goes right back to your clipboard, ready to paste into a chat. Cleaned images also have a Copy image button.
+- **Paste from clipboard:** press the button or ⌘V / Ctrl+V. It works out whether you copied a link, an image or a file. The clean version goes right back to your clipboard, ready to paste, and nothing is saved to disk unless you press Save. Cleaned images also have a Copy image button.
 - **Clipboard watching:** every link you copy is cleaned on the spot. On macOS copied images lose their metadata too; files copied in Finder are left alone. It keeps running from the tray after you close the window. On macOS you'll be asked once to allow pasting from other apps.
 - **Right-click menu:** turn it on in Settings and "Clean with Izsiz" shows up in Finder (Quick Actions) and in Windows Explorer ("Show more options").
 - **Strict mode:** redraws JPG/PNG/WebP images from raw pixels, so anything hidden in the encoding is gone too.
 
 **Mobile (Expo / React Native)**
-- Pick photos, videos or files, or paste an image from the clipboard. Cleaned images can be copied back to the clipboard.
+- Pick photos, videos or files, or tap Paste from clipboard: it works out whether you copied a link, an image or a file, and puts the clean version back on the clipboard.
 - **Automatic clipboard cleaning (Android):** a copied link or image is cleaned when you open the app. Android doesn't let apps read the clipboard in the background, so there is also a "Clean clipboard" quick settings tile that does it in one tap.
 - **Share menu:** share a post from Instagram/X/TikTok to Izsiz, and the clean link lands in your clipboard. Share a photo from the gallery to get a clean copy.
 - Save back to the gallery or share the cleaned file.
@@ -87,8 +87,8 @@ On Android, photos picked inside an app come through with the location already s
 **Browser extension (Chrome, Brave, Edge)**
 - Cleans links as you copy them: site "Copy link" buttons, selected text, and right-click → Copy link address.
 - Strips metadata from images you paste into a site, before the site gets them.
-- Click the icon to paste a link or an image and get the clean one back on your clipboard. Open it in a tab to drag in images, PDFs and other files.
-- Only runs when you copy, paste or open it. It makes no network requests and needs only the storage permission.
+- Click the icon and press Paste from clipboard to clean whatever you copied: a link, an image or a file. Clean links and images go back to your clipboard; browsers don't allow that for other files, so those are downloaded. Open it in a tab to drag in images, PDFs and other files.
+- Only runs when you copy, paste or open it. It makes no network requests and needs two permissions: storage for its settings and clipboard access for the Paste from clipboard button. It reads the clipboard only when you press that button.
 
 Both apps are available in English and Turkish, following the system language. You can switch in settings.
 
