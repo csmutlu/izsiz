@@ -25,7 +25,7 @@ Bunları temizleyen araçların çoğu web sitesi, yani gizli tutmak istediğin 
 | TXT, CSV, MD... | Kopyalanan metni izlemek için kullanılabilen görünmez karakterler |
 | ZIP | İçteki fotoğraf ve videolar temizlenir, dosya tarihleri sıfırlanır |
 
-Orijinal dosyaya dokunulmaz. Temiz kopya `ad_temiz.uzantı` adıyla yepyeni bir dosya olarak kaydedilir. Bu yüzden oluşturma tarihi, "nereden indirildi" bilgisi ve etiketler gibi dosya sistemi bilgileri de taşınmaz.
+Orijinal dosyaya dokunulmaz. Temiz kopya `3f9a0c7be41d2856.jpg` gibi rastgele bir adla, yepyeni bir dosya olarak kaydedilir (ayarlardan `ad_temiz.uzantı` biçimine geçebilirsin). Bu yüzden oluşturma tarihi, "nereden indirildi" bilgisi ve etiketler gibi dosya sistemi bilgileri de taşınmaz.
 
 Fotoğrafın yön bilgisi varsayılan olarak korunur, böylece fotoğraf yan dönmez. Ayarlardan kapatabilirsin.
 

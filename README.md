@@ -27,7 +27,7 @@ Most tools that clean this up are websites, so you have to upload the file you'r
 | TXT, CSV, MD, ... | Invisible characters that can be used to fingerprint copied text (zero-width spaces, Unicode tag characters) |
 | ZIP | Photos and videos inside are cleaned, and file dates are reset |
 
-Originals are never touched. The cleaned copy is saved as `name_clean.ext`, as a brand-new file, so filesystem extras like the creation date, the "downloaded from" attribute and Finder tags don't come along.
+Originals are never touched. The cleaned copy gets a random name like `3f9a0c7be41d2856.jpg` (you can switch to `name_clean.ext` in settings) and is written as a brand-new file, so filesystem extras like the creation date, the "downloaded from" attribute and Finder tags don't come along.
 
 The photo's orientation flag is kept by default, so pictures don't end up sideways. You can turn that off in settings.
 
